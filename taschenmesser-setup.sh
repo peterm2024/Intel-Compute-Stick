@@ -264,7 +264,7 @@ cat > "$HEIM/.config/rofi/config.rasi" <<'EOF'
 configuration { font: "DejaVu Sans 20"; show-icons: false; }
 @theme "Arc-Dark"
 window { width: 45%; }
-listview { lines: 16; }
+listview { lines: 17; }
 EOF
 
 cat > "$HEIM/.local/bin/startmenue" <<'EOF'
@@ -273,6 +273,7 @@ cat > "$HEIM/.local/bin/startmenue" <<'EOF'
 # LibreOffice läuft hell (GTK_THEME=Adwaita), alles andere im dunklen TV-Design.
 EINTRAEGE=(
   "🌐  Internet (Firefox)|firefox-esr"
+  "🤖  Claude (im Browser)|firefox-esr https://claude.ai"
   "✉  E-Mail (Claws Mail)|claws-mail"
   "📅  Kalender (calcurse)|lxterminal -e calcurse"
   "📝  Schreiben (LibreOffice Writer)|env GTK_THEME=Adwaita libreoffice --writer"

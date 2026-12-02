@@ -16,6 +16,7 @@ Startmenü – kein Desktop, keine Anmeldung.
 | Eintrag | Programm |
 |---|---|
 | Internet | Firefox ESR (auf 1 GB RAM getrimmt) |
+| Claude | claude.ai in Firefox |
 | E-Mail | Claws Mail |
 | Kalender | calcurse |
 | Schreiben / Tabelle | LibreOffice Writer / Calc (helles Design) |
@@ -128,6 +129,7 @@ Nach dem Neustart startet der Stick direkt ins Startmenü.
 | Bild am TV abgeschnitten | Am Fernseher Bildformat „Just Scan“ / „PC“ (Overscan aus) |
 | Netzwerk-Symbol mit rotem X | WLAN läuft noch über `/etc/network/interfaces` – Skript erneut starten oder F1 → WLAN einrichten |
 | Nur 1280×720 | Liegt am angeschlossenen Gerät (z. B. HDMI-Capture-Adapter). An einem Full-HD-TV wird automatisch 1920×1080 verwendet |
+| `about:support` zeigt „Fission-Fenster 1/1“ | Firefox-Trimmung greift nicht: prüfen, ob `/usr/lib/firefox-esr/taschenmesser.cfg` existiert, Firefox ganz schließen und neu starten |
 | YouTube ruckelt | Grafikchip kann nur H.264 → Firefox-Erweiterung „enhanced-h264ify“ |
 | Speicher voll | `df -h /` prüfen; eigene Dateien auf eine microSD legen |
 | Signal einrichten | Beim ersten Start QR-Code mit dem Handy scannen (Signal → Einstellungen → Gekoppelte Geräte) |
