@@ -659,7 +659,7 @@ def bewegen():
     if time.time() - letzter_reset > 60:
         subprocess.run(["xset", "s", "reset"], check=False)
         letzter_reset = time.time()
-    fenster.after(80, bewegen)
+    fenster.after(160, bewegen)
 
 
 def beenden(_=None):
