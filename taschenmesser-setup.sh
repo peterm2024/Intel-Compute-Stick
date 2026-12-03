@@ -94,7 +94,7 @@ installiere firefox-esr firefox-esr-l10n-de \
   libreoffice-writer libreoffice-calc libreoffice-gtk3 libreoffice-l10n-de \
   qalculate-gtk mousepad mupdf feh \
   openssh-client keepassxc htop ncdu testdisk gddrescue \
-  mpv xclip
+  mpv xclip xss-lock python3-tk
 
 [ "$SSHSERVER" = "ja" ] && installiere openssh-server
 
@@ -275,10 +275,12 @@ mkdir -p "$HEIM/.config/openbox"
 cat > "$HEIM/.config/openbox/autostart" <<'EOF'
 xrdb -merge ~/.Xresources
 setxkbmap de
-# Bildschirmschoner gegen Einbrennen: nach 10 Minuten ohne Eingabe schwarz.
+# Bildschirmschoner gegen Einbrennen: nach 10 Minuten ohne Eingabe wandern Uhr,
+# Datum und ggf. Radiosender langsam über den schwarzen Bildschirm.
 # Videos (mpv, Firefox) halten ihn automatisch auf; Signal bleibt an (kein DPMS),
 # damit der Fernseher nicht "Kein Signal" meldet. Jede Taste weckt.
 xset s blank; xset s 600 600; xset -dpms
+xss-lock -- ~/.local/bin/schoner &   # wandernde Uhr statt schwarzem Bild
 feh --bg-fill /usr/share/images/desktop-base/default 2>/dev/null || xsetroot -solid "#1e2430"
 tint2 &
 nm-applet &
@@ -491,7 +493,9 @@ SENDER
 
 spiele() {   # spiele "Name" "URL"  – Vollbild mit Sendername und aktuellem Titel
   pkill -f -- "--x11-name=radio" 2>/dev/null
+  printf '%s' "$1" > /tmp/radio-sender          # für den Bildschirmschoner
   mpv --x11-name=radio --no-video --force-window=yes --stop-screensaver=no --osd-level=1 --osd-font-size=55 \
+      --input-ipc-server=/tmp/radio-mpv.sock \
       --osd-msg1="📻  $1"$'\n\n''${?metadata/by-key/icy-title:${metadata/by-key/icy-title}}' \
       "$2" >/dev/null 2>&1 &
 }
@@ -555,6 +559,143 @@ while true; do
 done
 RADIOEOF
 chmod +x "$HEIM/.local/bin/radio"
+
+# Bildschirmschoner (von xss-lock gestartet)
+cat > "$HEIM/.local/bin/schoner" <<'SCHONEREOF'
+#!/usr/bin/python3
+# Bildschirmschoner für das Taschenmesser:
+# Uhrzeit, Datum und – falls das Radio läuft – Sender und Titel wandern langsam
+# über den schwarzen Bildschirm. Schützt vor Einbrennen und erinnert daran,
+# dass der Fernseher noch an ist. Jede Taste, Klick oder Mausbewegung beendet ihn.
+# Gestartet von xss-lock, wenn das X-Bildschirmschoner-Zeitlimit abläuft.
+import json, os, socket, subprocess, time, tkinter as tk
+
+RADIO_SOCKET = "/tmp/radio-mpv.sock"
+RADIO_SENDER = "/tmp/radio-sender"
+TAGE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli",
+          "August", "September", "Oktober", "November", "Dezember"]
+
+
+def radio_titel():
+    """Liefert (Sender, Titel) des laufenden Radios oder None."""
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(0.5)
+            s.connect(RADIO_SOCKET)
+            s.sendall(b'{"command":["get_property","metadata/by-key/icy-title"]}\n')
+            puffer = b""
+            ende = time.time() + 0.5
+            while time.time() < ende:
+                puffer += s.recv(4096)
+                for zeile in puffer.decode(errors="ignore").splitlines():
+                    try:
+                        antwort = json.loads(zeile)
+                    except ValueError:
+                        continue
+                    if "error" in antwort:             # Antwort (keine Ereignismeldung)
+                        titel = antwort.get("data") or ""
+                        try:
+                            sender = open(RADIO_SENDER, encoding="utf-8").read().strip()
+                        except OSError:
+                            sender = "Radio"
+                        return sender, titel
+    except OSError:
+        return None
+    return None
+
+
+fenster = tk.Tk()
+fenster.configure(background="black", cursor="none")
+B, H = fenster.winfo_screenwidth(), fenster.winfo_screenheight()
+fenster.geometry(f"{B}x{H}+0+0")
+fenster.attributes("-fullscreen", True)
+fenster.attributes("-topmost", True)
+fenster.update_idletasks()
+
+bild = tk.Canvas(fenster, background="black", highlightthickness=0)
+bild.pack(fill="both", expand=True)
+uhr = bild.create_text(0, 0, anchor="nw", fill="#b8b8b8", font=("DejaVu Sans", -(H // 7), "bold"))
+datum = bild.create_text(0, 0, anchor="nw", fill="#8a8a8a", font=("DejaVu Sans", -(H // 22)))
+radio = bild.create_text(0, 0, anchor="nw", fill="#6fa8dc", font=("DejaVu Sans", -(H // 24)))
+
+x, y, dx, dy = B * 0.2, H * 0.2, 1, 1
+start = time.time()
+maus = None
+letzter_reset = 0.0
+
+
+def text_setzen():
+    jetzt = time.localtime()
+    bild.itemconfigure(uhr, text=time.strftime("%H:%M", jetzt))
+    bild.itemconfigure(datum, text=f"{TAGE[jetzt.tm_wday]}, {jetzt.tm_mday}. {MONATE[jetzt.tm_mon - 1]}")
+    r = radio_titel()
+    if r:
+        sender, titel = r
+        bild.itemconfigure(radio, text=f"♪  {sender}" + (f"\n{titel}" if titel else ""))
+    else:
+        bild.itemconfigure(radio, text="")
+    fenster.after(2000, text_setzen)
+
+
+def bewegen():
+    global x, y, dx, dy, letzter_reset
+    # Block aus Uhr, Datum und Radio zusammen bewegen
+    b1 = bild.bbox(uhr) or (0, 0, 0, 0)
+    hu = b1[3] - b1[1]
+    bild.coords(uhr, x, y)
+    bild.coords(datum, x + 6, y + hu)
+    b2 = bild.bbox(datum) or (0, 0, 0, 0)
+    bild.coords(radio, x + 6, y + hu + (b2[3] - b2[1]) + H // 40)
+    gesamt = bild.bbox(uhr, datum, radio) or (x, y, x, y)
+    breite, hoehe = gesamt[2] - gesamt[0], gesamt[3] - gesamt[1]
+    if x + dx < 0 or x + dx + breite > B:
+        dx = -dx
+    if y + dy < 0 or y + dy + hoehe > H:
+        dy = -dy
+    x = min(max(0, x + dx), max(0, B - breite))
+    y = min(max(0, y + dy), max(0, H - hoehe))
+    # X-Bildschirmschoner zurücksetzen, sonst wird nach Ablauf wieder schwarz geschaltet
+    if time.time() - letzter_reset > 60:
+        subprocess.run(["xset", "s", "reset"], check=False)
+        letzter_reset = time.time()
+    fenster.after(80, bewegen)
+
+
+def beenden(_=None):
+    fenster.destroy()
+
+
+def maus_bewegt(e):
+    global maus
+    if time.time() - start < 1.5:          # Anfangsereignisse ignorieren
+        maus = (e.x_root, e.y_root)
+        return
+    if maus is None:
+        maus = (e.x_root, e.y_root)
+    elif abs(e.x_root - maus[0]) + abs(e.y_root - maus[1]) > 15:
+        beenden()
+
+
+fenster.bind("<Key>", beenden)
+fenster.bind("<Button>", beenden)
+fenster.bind("<Motion>", maus_bewegt)
+fenster.focus_force()
+
+
+def tastatur_fangen():
+    try:
+        fenster.grab_set_global()   # alle Eingaben gehen an den Bildschirmschoner
+    except tk.TclError:
+        fenster.after(500, tastatur_fangen)
+
+
+fenster.after(300, tastatur_fangen)
+text_setzen()
+bewegen()
+fenster.mainloop()
+SCHONEREOF
+chmod +x "$HEIM/.local/bin/schoner"
 
 # ---------------------------------------------------------------------
 # Auslastungsanzeige in der Leiste:  ⚙ CPU  ▦ RAM  ⇄ zram  ♨ Temperatur
