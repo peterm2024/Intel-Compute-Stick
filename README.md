@@ -20,6 +20,7 @@ Startmenü – kein Desktop, keine Anmeldung.
 | Video abspielen | Kopierten Link (YouTube u. a.) im Vollbild abspielen – mpv + yt-dlp, ohne Browser |
 | Lampe | Bildschirm als farbige Leuchte: ◀ ▶ Farbe (Kerzenlicht … Pink), ▲ ▼ Helligkeit, OK sanfter Farbwechsel, Esc aus |
 | Lichtwecker | Wecker mit simuliertem Sonnenaufgang (15–60 Min., optional Radio, das langsam lauter wird) und Einschlafen mit Sonnenuntergang (Radio wird leiser, danach Stick aus oder Bildschirm schwarz). **Der Fernseher muss dafür anbleiben** – der Stick kann ihn nicht einschalten (kein HDMI-CEC); Auto-Standby des Fernsehers ausschalten |
+| Kamera | USB-Webcam mit guvcview: Livebild, **I** = Foto, **V** = Video an/aus; Blitz und „● Aufnahme“ als Rückmeldung. Speichert auf die SD-Karte (`~/SD/Fotos`, `~/SD/Videos`), ohne Karte in `~/Bilder` und `~/Videos` |
 | Radio | Webradio: eigene Senderliste, Sendersuche über radio-browser.info, zeigt den laufenden Titel |
 | YouTube suchen | Trefferliste mit Vorschaubild, Kanal, Länge, Alter und Aufrufen; nach dem Video zurück zur Liste |
 | E-Mail | Claws Mail |
@@ -171,6 +172,21 @@ df -h /
 ```
 
 ---
+
+### SD-Karte als Speicher (optional)
+
+Fotos und Videos schonen die eMMC, wenn sie auf einer microSD-Karte landen (FAT32, dann am PC direkt lesbar).
+Einmal pro Karte (`mmcblk2` ggf. anpassen, siehe `lsblk -f`):
+
+```bash
+U=$(sudo blkid -s UUID -o value /dev/mmcblk2p1)
+mkdir -p ~/SD
+echo "UUID=$U $HOME/SD vfat noauto,nofail,x-systemd.automount,x-systemd.device-timeout=2,uid=1000,gid=1000,umask=022,noatime 0 0" | sudo tee -a /etc/fstab
+sudo systemctl daemon-reload
+sudo systemctl start "$(systemd-escape -p --suffix=automount "$HOME/SD")"
+```
+
+Die Karte wird beim ersten Zugriff eingebunden; ohne Karte startet der Stick normal.
 
 ## Was das Skript einstellt
 

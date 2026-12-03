@@ -94,7 +94,7 @@ installiere firefox-esr firefox-esr-l10n-de \
   libreoffice-writer libreoffice-calc libreoffice-gtk3 libreoffice-l10n-de \
   qalculate-gtk mousepad mupdf feh \
   openssh-client keepassxc htop ncdu testdisk gddrescue \
-  mpv xclip xss-lock python3-tk
+  mpv xclip xss-lock python3-tk guvcview
 
 [ "$SSHSERVER" = "ja" ] && installiere openssh-server
 
@@ -315,6 +315,8 @@ s = s.replace("<keyboard>", "<keyboard>" + tasten, 1)
 # neue Fenster automatisch maximieren (TV-Betrieb)
 regel = """<application class="*"><maximized>yes</maximized><decor>yes</decor></application>"""
 s = s.replace("<applications>", "<applications>\n  " + regel, 1)
+# guvcview: Einstellungsfenster minimiert starten, damit das Livebild vorne ist
+s = s.replace(regel, regel + '\n  <application title="Guvcview"><maximized>no</maximized><iconic>yes</iconic></application>', 1)
 open(p, "w", encoding="utf-8").write(s)
 PYEOF
 
@@ -326,7 +328,7 @@ cat > "$HEIM/.config/rofi/config.rasi" <<'EOF'
 configuration { font: "DejaVu Sans 20"; show-icons: false; }
 @theme "Arc-Dark"
 window { width: 75%; }
-listview { columns: 2; lines: 12; }
+listview { columns: 2; lines: 13; }
 EOF
 
 cat > "$HEIM/.local/bin/startmenue" <<'EOF'
@@ -341,6 +343,7 @@ EINTRAEGE=(
   "📻  Radio|~/.local/bin/radio"
   "💡  Lampe|~/.local/bin/lampe"
   "⏰  Lichtwecker|~/.local/bin/lichtwecker"
+  "📷  Kamera|~/.local/bin/kamera"
   "✉  E-Mail (Claws Mail)|claws-mail"
   "📅  Kalender (calcurse)|lxterminal -e calcurse"
   "📝  Schreiben (LibreOffice Writer)|env GTK_THEME=Adwaita libreoffice --writer"
@@ -1200,6 +1203,125 @@ Fernseher bitte anlassen!" ;;
 esac
 WECKEREOF
 chmod +x "$HEIM/.local/bin/sonne" "$HEIM/.local/bin/lichtwecker"
+
+# Kamera: guvcview mit Rückmeldung (Blitz, "● Aufnahme") über dem Livebild
+cat > "$HEIM/.local/bin/kamera" <<'KAMERAEOF'
+#!/bin/bash
+# Kamera: Livebild mit guvcview, Fotos/Videos auf die SD-Karte (sonst in den Home-Ordner).
+# Im Livebild: I = Foto, V = Video starten/stoppen.
+FOTOS="$HOME/SD/Fotos"; VIDEOS="$HOME/SD/Videos"
+ls "$HOME/SD" >/dev/null 2>&1                           # SD-Karte einbinden lassen
+if ! findmnt -n -t vfat,exfat,ext4 "$HOME/SD" >/dev/null 2>&1; then
+  FOTOS="$HOME/Bilder"; VIDEOS="$HOME/Videos"
+  rofi -e "Keine SD-Karte – Aufnahmen landen in Bilder/ und Videos/" &
+  ( sleep 4; kill $! 2>/dev/null ) &
+fi
+mkdir -p "$FOTOS" "$VIDEOS"
+"$HOME/.local/bin/kamera-anzeige" "$FOTOS" "$VIDEOS" &
+ANZEIGE=$!
+guvcview -x 640x480 --image="$FOTOS/foto.jpg" --video="$VIDEOS/video.mkv"
+kill "$ANZEIGE" 2>/dev/null
+KAMERAEOF
+cat > "$HEIM/.local/bin/kamera-anzeige" <<'ANZEIGEEOF'
+#!/usr/bin/python3
+# Rückmeldung zur Kamera: erscheint über dem Livebild von guvcview.
+#   Foto gespeichert  -> kurzer weißer Blitz + "✔ Foto gespeichert"
+#   Video wird größer -> "● Aufnahme mm:ss" (rot), danach "✔ Video gespeichert"
+# Aufruf: kamera-anzeige FOTO-ORDNER VIDEO-ORDNER
+import os, sys, time, tkinter as tk
+
+FOTOS, VIDEOS = sys.argv[1], sys.argv[2]
+
+
+def stand(ordner):
+    try:
+        return {e.name: e.stat().st_size for e in os.scandir(ordner) if e.is_file()}
+    except OSError:
+        return {}
+
+
+fotos_bekannt = set(stand(FOTOS))
+videos_vorher = stand(VIDEOS)
+aufnahme_seit = None
+zuletzt_gewachsen = 0.0
+hinweis_bis = 0.0
+
+fenster = tk.Tk()
+fenster.withdraw()
+H = fenster.winfo_screenheight()
+B = fenster.winfo_screenwidth()
+
+# kleines Schild oben links
+schild = tk.Toplevel(fenster)
+schild.overrideredirect(True)
+schild.attributes("-topmost", True)
+text = tk.Label(schild, font=("DejaVu Sans", -(H // 16), "bold"), fg="white", padx=H // 40, pady=H // 80)
+text.pack()
+schild.geometry(f"+{H // 30}+{H // 30}")
+schild.withdraw()
+
+# Blitz über den ganzen Bildschirm
+blitz = tk.Toplevel(fenster)
+blitz.overrideredirect(True)
+blitz.attributes("-topmost", True)
+blitz.configure(background="white")
+blitz.geometry(f"{B}x{H}+0+0")
+blitz.withdraw()
+
+
+def zeigen(inhalt, farbe):
+    text.configure(text=inhalt, bg=farbe)
+    schild.configure(background=farbe)
+    schild.deiconify()
+    schild.lift()
+
+
+def blitzen():
+    blitz.deiconify()
+    blitz.lift()
+    fenster.after(150, blitz.withdraw)
+
+
+def takt():
+    global fotos_bekannt, videos_vorher, aufnahme_seit, zuletzt_gewachsen, hinweis_bis
+    jetzt = time.time()
+
+    # neue Fotos?
+    fotos = set(stand(FOTOS))
+    if fotos - fotos_bekannt:
+        blitzen()
+        if aufnahme_seit is None:
+            zeigen("✔  Foto gespeichert", "#2e7d32")
+            hinweis_bis = jetzt + 2
+    fotos_bekannt = fotos
+
+    # wächst ein Video?
+    videos = stand(VIDEOS)
+    gewachsen = any(videos.get(n, 0) > videos_vorher.get(n, -1) for n in videos)
+    videos_vorher = videos
+    if gewachsen:
+        zuletzt_gewachsen = jetzt
+        if aufnahme_seit is None:
+            aufnahme_seit = jetzt
+    if aufnahme_seit is not None:
+        if jetzt - zuletzt_gewachsen > 3:            # seit 3 s nichts mehr geschrieben
+            aufnahme_seit = None
+            zeigen("✔  Video gespeichert", "#2e7d32")
+            hinweis_bis = jetzt + 2.5
+        else:
+            d = int(jetzt - aufnahme_seit)
+            zeigen(f"●  Aufnahme  {d // 60:02d}:{d % 60:02d}", "#c62828")
+
+    if aufnahme_seit is None and hinweis_bis and jetzt > hinweis_bis:
+        schild.withdraw()
+        hinweis_bis = 0.0
+    fenster.after(300, takt)
+
+
+takt()
+fenster.mainloop()
+ANZEIGEEOF
+chmod +x "$HEIM/.local/bin/kamera" "$HEIM/.local/bin/kamera-anzeige"
 
 # ---------------------------------------------------------------------
 # Auslastungsanzeige in der Leiste:  ⚙ CPU  ▦ RAM  ⇄ zram  ♨ Temperatur
