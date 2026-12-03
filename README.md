@@ -18,7 +18,7 @@ Startmenü – kein Desktop, keine Anmeldung.
 | Internet | Firefox ESR (auf 1 GB RAM getrimmt) |
 | Claude | claude.ai in Firefox |
 | Video abspielen | Kopierten Link (YouTube u. a.) im Vollbild abspielen – mpv + yt-dlp, ohne Browser |
-| YouTube suchen | Suchen, Treffer im Menü wählen, abspielen; nach dem Video zurück zur Trefferliste |
+| YouTube suchen | Trefferliste mit Vorschaubild, Kanal, Länge, Alter und Aufrufen; nach dem Video zurück zur Liste |
 | E-Mail | Claws Mail |
 | Kalender | calcurse |
 | Schreiben / Tabelle | LibreOffice Writer / Calc (helles Design) |

@@ -378,29 +378,77 @@ EOF
 cat > "$HEIM/.local/bin/ytsuche" <<'EOF'
 #!/bin/bash
 # YouTube durchsuchen und im Videoplayer abspielen – ohne Browser.
+# Trefferliste mit Vorschaubild, Kanal, Länge, Alter und Aufrufen.
 # Nach dem Video erscheint wieder die Trefferliste; Esc beendet.
-BREIT='window { width: 80%; }'
-SUCHE=$(printf '' | rofi -dmenu -p "YouTube suchen" -l 0 -theme-str "$BREIT")
+EINGABE='window { width: 80%; }'
+LISTE_THEMA='window { width: 90%; } listview { lines: 6; } element-icon { size: 4em; } element-text { vertical-align: 0.5; } * { font: "DejaVu Sans 14"; }'
+TMP=/tmp/ytsuche            # liegt im RAM (tmpfs), schont die eMMC
+mkdir -p "$TMP"
+
+alter() {   # Unix-Zeit -> "vor 3 Tagen"
+  [[ $1 =~ ^[0-9]+$ ]] || return
+  local t=$(( ($(date +%s) - $1) / 86400 )) n
+  if   (( t < 1 ));   then echo "heute"
+  elif (( t < 2 ));   then echo "gestern"
+  elif (( t < 31 ));  then echo "vor $t Tagen"
+  elif (( t < 365 )); then n=$((t / 30));  ((n > 1)) && echo "vor $n Monaten" || echo "vor 1 Monat"
+  else                     n=$((t / 365)); ((n > 1)) && echo "vor $n Jahren"  || echo "vor 1 Jahr"
+  fi
+}
+aufrufe() { # 1234567 -> "1,2 Mio. Aufrufe"
+  [[ $1 =~ ^[0-9]+$ ]] || return
+  if   (( $1 >= 1000000 )); then awk -v v="$1" 'BEGIN{s=sprintf("%.1f", v/1e6); sub(/\./, ",", s); print s " Mio. Aufrufe"}'
+  elif (( $1 >= 1000 ));    then echo "$(( $1 / 1000 )) Tsd. Aufrufe"
+  else                           echo "$1 Aufrufe"
+  fi
+}
+esc() { local s=${1//&/\&amp;}; s=${s//</\&lt;}; printf '%s' "${s//>/\&gt;}"; }
+
+SUCHE=$(printf '' | rofi -dmenu -p "YouTube suchen" -l 0 -theme-str "$EINGABE")
 [ -z "$SUCHE" ] && exit 0
 
-rofi -e "Suche: $SUCHE …" -theme-str "$BREIT" &
+rofi -e "Suche: $SUCHE …" -theme-str "$EINGABE" &
 HINWEIS=$!
-LISTE=$(yt-dlp --flat-playlist --no-warnings \
-          --print "%(title)s  ·  %(channel)s  ·  %(duration_string)s"$'\t'"%(id)s" \
-          "ytsearch20:$SUCHE" 2>/dev/null)
-kill "$HINWEIS" 2>/dev/null; wait "$HINWEIS" 2>/dev/null
+T=$'\t'
+mapfile -t ROH < <(yt-dlp --flat-playlist --no-warnings --extractor-args "youtubetab:approximate_date" \
+  --print "%(id)s$T%(title)s$T%(channel)s$T%(duration_string)s$T%(timestamp)s$T%(view_count)s" \
+  "ytsearch20:$SUCHE" 2>/dev/null)
 
-if [ -z "$LISTE" ]; then
-  rofi -e "Nichts gefunden – oder keine Internetverbindung." -theme-str "$BREIT"
+if [ ${#ROH[@]} -eq 0 ]; then
+  kill "$HINWEIS" 2>/dev/null
+  rofi -e "Nichts gefunden – oder keine Internetverbindung." -theme-str "$EINGABE"
   exit 1
 fi
 
+# Vorschaubilder parallel laden (je ~15 KB)
+rm -f "$TMP"/*.jpg
+IDS=() PIDS=()
+for z in "${ROH[@]}"; do
+  id=${z%%"$T"*}; IDS+=("$id")
+  curl -s -m 10 -o "$TMP/$id.jpg" "https://i.ytimg.com/vi/$id/mqdefault.jpg" & PIDS+=($!)
+done
+wait "${PIDS[@]}"
+kill "$HINWEIS" 2>/dev/null; wait "$HINWEIS" 2>/dev/null
+
+zeilen() {
+  local z id titel kanal dauer zeit views info teil
+  for z in "${ROH[@]}"; do
+    IFS=$T read -r id titel kanal dauer zeit views <<< "$z"
+    [ "$dauer" = "NA" ] && dauer="LIVE"
+    info=""
+    for teil in "$kanal" "$dauer" "$(alter "$zeit")" "$(aufrufe "$views")"; do
+      [ -n "$teil" ] && [ "$teil" != "NA" ] && info+="${info:+  ·  }$(esc "$teil")"
+    done
+    printf '<b>%s</b>\n<span size="smaller" foreground="#9aa4b2">%s</span>\0icon\x1f%s\x1e' \
+      "$(esc "$titel")" "$info" "$TMP/$id.jpg"
+  done
+}
+
 while true; do
-  NR=$(printf '%s\n' "$LISTE" | cut -f1 \
-       | rofi -dmenu -i -p "Video" -format i -no-custom -theme-str "$BREIT")
+  NR=$(zeilen | rofi -dmenu -i -p "Video" -format i -no-custom -markup-rows -show-icons \
+                     -sep $'\x1e' -theme-str "$LISTE_THEMA")
   [ -z "$NR" ] && exit 0
-  ID=$(printf '%s\n' "$LISTE" | sed -n "$((NR + 1))p" | cut -f2)
-  mpv "https://www.youtube.com/watch?v=$ID" || rofi -e "Video konnte nicht abgespielt werden." -theme-str "$BREIT"
+  mpv "https://www.youtube.com/watch?v=${IDS[$NR]}" || rofi -e "Video konnte nicht abgespielt werden." -theme-str "$EINGABE"
 done
 EOF
 chmod +x "$HEIM/.local/bin/video" "$HEIM/.local/bin/ytsuche"
