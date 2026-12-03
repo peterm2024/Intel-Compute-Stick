@@ -307,8 +307,8 @@ mkdir -p "$HEIM/.local/bin" "$HEIM/.config/rofi"
 cat > "$HEIM/.config/rofi/config.rasi" <<'EOF'
 configuration { font: "DejaVu Sans 20"; show-icons: false; }
 @theme "Arc-Dark"
-window { width: 45%; }
-listview { lines: 20; }
+window { width: 75%; }
+listview { columns: 2; lines: 10; }
 EOF
 
 cat > "$HEIM/.local/bin/startmenue" <<'EOF'

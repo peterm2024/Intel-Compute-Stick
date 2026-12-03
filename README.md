@@ -151,7 +151,7 @@ df -h /
 ## Was das Skript einstellt
 
 - **Automatische Anmeldung** auf tty1 und Start von Openbox mit Leiste (tint2), WLAN- und Lautstärke-Symbol
-- **Startmenü** (`~/.local/bin/startmenue`, rofi) mit großer Schrift für den Fernseher
+- **Startmenü** (`~/.local/bin/startmenue`, rofi) mit großer Schrift für den Fernseher, zweispaltig (Pfeiltasten links/rechts wechseln die Spalte)
 - **zram** mit 100 % des RAM: komprimierte Auslagerung (~3:1) statt Swap auf der eMMC
 - **eMMC schonen** (sie verschleißt bei Dauerschreiben):
   Swap-Partition aus · `/` mit `noatime,commit=60` · Systemprotokoll nur im RAM ·
@@ -184,6 +184,7 @@ df -h /
 | `zramswap` lässt sich nicht neu starten („Argument ist ungültig“) | Nie bei belegter Auslagerung neu starten. Lösung: `sudo reboot` |
 | Gastnetz: Stick per SSH nicht erreichbar | Gastnetze sind vom Heimnetz getrennt – für SSH ins normale WLAN wechseln |
 | Bluetooth-Gerät koppeln | F1 → Bluetooth: `power on`, `scan on` – sobald das Gerät erscheint `scan off`, dann `pair`, `trust`, `connect` mit seiner Adresse |
+| Zeiger mit Bluetouch viel zu schnell | In der Bluetouch-App die Zeigergeschwindigkeit herunterstellen (z. B. von 11 auf 3) |
 | iPhone (Bluetouch) zeigt „verbunden“, aber nichts kommt an | Auf dem iPhone Bluetooth kurz aus- und wieder einschalten |
 | WLAN bricht beim Bluetooth-Suchen ab | WLAN und Bluetooth teilen sich eine Antenne – Suche kurz halten, Kopplung am besten direkt am Stick statt per SSH |
 | WLAN fehlt in der Liste | Der WLAN-Chip kann nur 2,4 GHz, reine 5-GHz-Netze erscheinen nicht |
