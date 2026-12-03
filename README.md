@@ -41,7 +41,8 @@ Außerdem an Bord: `testdisk`, `ddrescue`, `htop`, `ncdu`, PDF-Betrachter `mupdf
 | Taste | Funktion |
 |---|---|
 | F1 / Windows+Leertaste | Startmenü |
-| Alt+Tab | zwischen Programmen wechseln |
+| Win+Tab | reihum durch alle offenen Programme |
+| Alt+Tab | zum zuletzt benutzten Programm |
 | Alt+F4 | Programm schließen |
 | Strg+Alt+T | Terminal |
 | F11 | Vollbild |
@@ -60,7 +61,7 @@ In [`bluetouch/taschenmesser-layout.json`](bluetouch/taschenmesser-layout.json) 
 |---|---|---|
 | ☰ Menü (F1) | ▲ | ✕ Schließen (Alt+F4) |
 | ◀ | OK (Enter) | ▶ |
-| ↩ Zurück (Esc) | ▼ | ⇆ Wechseln (Alt+Tab) |
+| ↩ Zurück (Esc) | ▼ | ⇆ Wechseln (Win+Tab) |
 | ⇞ Seite hoch | ⏯ Pause (Leertaste) | ⇟ Seite runter |
 | 🔉 Leiser | 🔇 Stumm | 🔊 Lauter |
 | ⛶ Vollbild (F11) | ⏹ Video beenden | ⌫ Löschen |

@@ -292,6 +292,7 @@ tasten = """
   <keybind key="C-A-t"><action name="Execute"><command>lxterminal</command></action></keybind>
   <keybind key="F11"><action name="ToggleFullscreen"/></keybind>
   <keybind key="W-Up"><action name="ToggleMaximize"/></keybind>
+  <keybind key="W-Tab"><action name="NextWindow"><linear>yes</linear><dialog>none</dialog><bar>no</bar></action></keybind>
 """
 # Lautstärke: Win+Plus/Minus/M, Medientasten der K400+ und der Bluetouch-Fernbedienung
 laut  = "wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+"
@@ -592,7 +593,8 @@ fi
 # kleine Hilfe im Home-Ordner
 cat > "$HEIM/TASTEN.txt" <<'EOF'
 F1 / Windows+Leertaste  Startmenü
-Alt+Tab                 zwischen Programmen wechseln
+Win+Tab                 reihum durch alle Programme
+Alt+Tab                 zum zuletzt benutzten Programm
 Alt+F4                  Programm schließen
 Strg+Alt+T              Terminal
 F11                     Vollbild
