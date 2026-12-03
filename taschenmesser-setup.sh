@@ -326,7 +326,7 @@ cat > "$HEIM/.config/rofi/config.rasi" <<'EOF'
 configuration { font: "DejaVu Sans 20"; show-icons: false; }
 @theme "Arc-Dark"
 window { width: 75%; }
-listview { columns: 2; lines: 11; }
+listview { columns: 2; lines: 12; }
 EOF
 
 cat > "$HEIM/.local/bin/startmenue" <<'EOF'
@@ -340,6 +340,7 @@ EINTRAEGE=(
   "🔎  YouTube suchen|~/.local/bin/ytsuche"
   "📻  Radio|~/.local/bin/radio"
   "💡  Lampe|~/.local/bin/lampe"
+  "⏰  Lichtwecker|~/.local/bin/lichtwecker"
   "✉  E-Mail (Claws Mail)|claws-mail"
   "📅  Kalender (calcurse)|lxterminal -e calcurse"
   "📝  Schreiben (LibreOffice Writer)|env GTK_THEME=Adwaita libreoffice --writer"
@@ -628,6 +629,11 @@ letzter_reset = 0.0
 
 def text_setzen():
     jetzt = time.localtime()
+    # nachts (22–7 Uhr) oder bei gestelltem Lichtwecker stark gedimmt
+    nacht = jetzt.tm_hour >= 22 or jetzt.tm_hour < 7 or os.path.exists("/tmp/lichtwecker.status")
+    bild.itemconfigure(uhr, fill="#3a3a3a" if nacht else "#b8b8b8")
+    bild.itemconfigure(datum, fill="#2c2c2c" if nacht else "#8a8a8a")
+    bild.itemconfigure(radio, fill="#24384c" if nacht else "#6fa8dc")
     bild.itemconfigure(uhr, text=time.strftime("%H:%M", jetzt))
     bild.itemconfigure(datum, text=f"{TAGE[jetzt.tm_wday]}, {jetzt.tm_mday}. {MONATE[jetzt.tm_mon - 1]}")
     r = radio_titel()
@@ -830,6 +836,363 @@ takt()
 fenster.mainloop()
 LAMPEEOF
 chmod +x "$HEIM/.local/bin/lampe"
+
+# Lichtwecker: Sonnenaufgang zum Wecken, Sonnenuntergang zum Einschlafen
+cat > "$HEIM/.local/bin/sonne" <<'SONNEEOF'
+#!/usr/bin/python3
+# Lichtwecker für das Taschenmesser
+#
+#   sonne aufgang HH:MM MINUTEN [SENDERNAME SENDER-URL]
+#       wartet unsichtbar bis (Weckzeit - Dauer), lässt dann den Bildschirm wie einen
+#       Sonnenaufgang hell werden. Zur Weckzeit startet optional das Radio und wird
+#       langsam lauter.  OK/Enter: Anzeige aus (Radio läuft weiter)
+#                        Esc:      Anzeige und Radio aus
+#
+#   sonne untergang MINUTEN aus|an [SENDERNAME SENDER-URL]
+#       Sonnenuntergang ab sofort; das Radio wird zum Ende hin leiser und hört auf.
+#       "aus": Stick schaltet sich danach ab (der Fernseher geht dann meist in Standby)
+#       "an":  danach bleibt der Bildschirm schwarz (z. B. weil ein Wecker gestellt ist)
+#
+# Zum Testen: Umgebungsvariable SONNE_TEMPO=60 lässt die Zeit 60-mal schneller laufen.
+import json, math, os, socket, subprocess, sys, time
+
+TEMPO = float(os.environ.get("SONNE_TEMPO", "1"))
+_start_echt = time.time()
+RADIO_SOCKET = "/tmp/radio-mpv.sock"
+AUFGANG_AKTIV = "/tmp/sonnenaufgang-aktiv"
+
+# Himmelsfarben vom Dunkel der Nacht bis zum hellen Morgen (Anteil 0..1 -> RGB)
+VERLAUF = [
+    (0.00, (0, 0, 0)),
+    (0.12, (12, 2, 16)),
+    (0.30, (70, 10, 22)),
+    (0.48, (170, 45, 15)),
+    (0.66, (245, 115, 30)),
+    (0.82, (255, 180, 90)),
+    (1.00, (255, 232, 195)),
+]
+
+
+def jetzt():
+    return _start_echt + (time.time() - _start_echt) * TEMPO
+
+
+def schlafe(sekunden):
+    time.sleep(sekunden / TEMPO)
+
+
+def farbe(anteil):
+    anteil = min(max(anteil, 0.0), 1.0)
+    for (a0, f0), (a1, f1) in zip(VERLAUF, VERLAUF[1:]):
+        if anteil <= a1:
+            t = (anteil - a0) / (a1 - a0)
+            return tuple(round(c0 + (c1 - c0) * t) for c0, c1 in zip(f0, f1))
+    return VERLAUF[-1][1]
+
+
+def hexf(rgb):
+    return "#%02x%02x%02x" % rgb
+
+
+# ---------------------------------------------------------------- Radio
+def radio_start(name, url, lautstaerke):
+    subprocess.run(["pkill", "-f", "--", "--x11-name=radio"], check=False)
+    try:
+        with open("/tmp/radio-sender", "w", encoding="utf-8") as f:
+            f.write(name)
+    except OSError:
+        pass
+    try:
+        subprocess.Popen(["mpv", "--x11-name=radio", "--no-video", "--force-window=no",
+                          "--stop-screensaver=no", f"--volume={lautstaerke}",
+                          f"--input-ipc-server={RADIO_SOCKET}", url],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def radio_lautstaerke(wert):
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(0.5)
+            s.connect(RADIO_SOCKET)
+            s.sendall(json.dumps({"command": ["set_property", "volume", round(wert)]}).encode() + b"\n")
+    except OSError:
+        pass
+
+
+def radio_stopp():
+    subprocess.run(["pkill", "-f", "--", "--x11-name=radio"], check=False)
+
+
+# ---------------------------------------------------------------- Anzeige
+class Himmel:
+    """Vollbild mit Farbverlauf (unten heller als oben) und einer Sonne."""
+    STREIFEN = 48
+
+    def __init__(self, beenden):
+        import tkinter as tk
+        self.tk = tk
+        self.fenster = tk.Tk()
+        self.fenster.configure(background="black", cursor="none")
+        self.B, self.H = self.fenster.winfo_screenwidth(), self.fenster.winfo_screenheight()
+        self.fenster.geometry(f"{self.B}x{self.H}+0+0")
+        self.fenster.attributes("-fullscreen", True)
+        self.fenster.attributes("-topmost", True)
+        self.bild = tk.Canvas(self.fenster, background="black", highlightthickness=0)
+        self.bild.pack(fill="both", expand=True)
+        h = self.H / self.STREIFEN
+        self.streifen = [self.bild.create_rectangle(0, i * h, self.B, (i + 1) * h + 1, width=0, fill="black")
+                         for i in range(self.STREIFEN)]
+        r = self.H // 6
+        self.sonne_r = r
+        self.sonne = self.bild.create_oval(0, 0, 0, 0, width=0, fill="black")
+        self.text = self.bild.create_text(self.B // 2, self.H // 6, fill="black",
+                                          font=("DejaVu Sans", -(self.H // 9), "bold"), text="")
+        self.unter = self.bild.create_text(self.B // 2, self.H // 6 + self.H // 9, fill="black",
+                                           font=("DejaVu Sans", -(self.H // 26)), text="")
+        self.letzter_reset = 0.0
+        self.fenster.bind("<Key>", beenden)
+        self.fenster.focus_force()
+
+    def zeichnen(self, anteil, text="", unter=""):
+        """anteil 0 = Nacht, 1 = voller Morgen."""
+        for i, s in enumerate(self.streifen):
+            tiefe = i / (self.STREIFEN - 1)              # 0 oben, 1 unten
+            self.bild.itemconfigure(s, fill=hexf(farbe(anteil * (0.55 + 0.45 * tiefe))))
+        # Sonne steigt ab ca. 35 % vom unteren Rand bis knapp über die Mitte
+        s = min(max((anteil - 0.35) / 0.65, 0.0), 1.0)
+        if s > 0:
+            mx, r = self.B * 0.5, self.sonne_r
+            my = self.H + r - s * (self.H * 0.45 + r)
+            glanz = farbe(min(1.0, 0.75 + 0.25 * s))
+            self.bild.coords(self.sonne, mx - r, my - r, mx + r, my + r)
+            self.bild.itemconfigure(self.sonne, fill=hexf(tuple(min(255, c + 25) for c in glanz)))
+        else:
+            self.bild.coords(self.sonne, 0, 0, 0, 0)
+        hell = sum(farbe(anteil * 0.6)) / 3
+        schrift = "#3a2010" if hell > 140 else "#6a5040" if hell > 40 else "#2a2a2a"
+        self.bild.itemconfigure(self.text, text=text, fill=schrift)
+        self.bild.itemconfigure(self.unter, text=unter, fill=schrift)
+        # Bildschirmschoner fernhalten
+        if time.time() - self.letzter_reset > 60:
+            subprocess.run(["xset", "s", "reset"], check=False)
+            self.letzter_reset = time.time()
+
+    def nach(self, ms, f):
+        self.fenster.after(ms, f)
+
+    def schliessen(self):
+        self.fenster.destroy()
+
+    def laufen(self):
+        self.fenster.mainloop()
+
+
+def uhrzeit(t):
+    return time.strftime("%H:%M", time.localtime(t))
+
+
+# ---------------------------------------------------------------- Aufgang
+def aufgang(weckzeit, minuten, sender=None, url=None):
+    hh, mm = (int(x) for x in weckzeit.split(":"))
+    lt = time.localtime(jetzt())
+    ziel = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, hh, mm, 0, 0, 0, -1))
+    if ziel <= jetzt():
+        ziel += 24 * 3600
+    dauer = minuten * 60
+    beginn = ziel - dauer
+
+    while jetzt() < beginn:                       # unsichtbar warten
+        schlafe(min(30, beginn - jetzt()))
+
+    open(AUFGANG_AKTIV, "w").close()
+    try:
+        os.unlink("/tmp/lichtwecker.status")   # Wecker ist jetzt "ausgelöst"
+    except OSError:
+        pass
+    zustand = {"radio": False, "radio_seit": 0.0}
+
+    def taste(e):
+        if e.keysym in ("Escape", "BackSpace", "q", "Q"):
+            radio_stopp()
+        ende()
+
+    def ende():
+        try:
+            os.unlink(AUFGANG_AKTIV)
+        except OSError:
+            pass
+        himmel.schliessen()
+
+    himmel = Himmel(taste)
+
+    def takt():
+        t = jetzt()
+        anteil = (t - beginn) / dauer
+        if t < ziel:
+            himmel.zeichnen(anteil, uhrzeit(t), f"Wecker {weckzeit}")
+        else:
+            himmel.zeichnen(1.0, uhrzeit(t), "Guten Morgen!")
+            if url and not zustand["radio"]:
+                radio_start(sender, url, 10)
+                zustand["radio"], zustand["radio_seit"] = True, t
+            if zustand["radio"]:
+                # in 3 Minuten von 10 % auf 70 % lauter
+                radio_lautstaerke(10 + min(1.0, (t - zustand["radio_seit"]) / 180) * 60)
+            if t > ziel + 2 * 3600:               # nach 2 Stunden von selbst aus
+                radio_stopp()
+                ende()
+                return
+        himmel.nach(1000, takt)
+
+    takt()
+    himmel.laufen()
+
+
+# ---------------------------------------------------------------- Untergang
+def untergang(minuten, danach, sender=None, url=None):
+    dauer = minuten * 60
+    beginn = jetzt()
+    ende_zeit = beginn + dauer
+    zustand = {"fertig": False}
+
+    def taste(e):
+        radio_stopp()
+        himmel.schliessen()
+
+    himmel = Himmel(taste)
+    if url:
+        radio_start(sender, url, 50)
+
+    def takt():
+        t = jetzt()
+        rest = 1 - (t - beginn) / dauer           # 1 -> 0
+        if t < ende_zeit:
+            himmel.zeichnen(0.88 * rest, "", "")
+            if url and rest < 0.35:               # letztes Drittel: Radio leiser
+                radio_lautstaerke(50 * rest / 0.35)
+            himmel.nach(1000, takt)
+            return
+        if not zustand["fertig"]:
+            zustand["fertig"] = True
+            radio_stopp()
+            himmel.zeichnen(0.0)
+            if danach == "aus":
+                subprocess.run(["systemctl", "poweroff"], check=False)
+                return
+        # schwarz bleiben, bis eine Taste gedrückt wird oder der Sonnenaufgang beginnt
+        if os.path.exists(AUFGANG_AKTIV):
+            himmel.schliessen()
+            return
+        himmel.zeichnen(0.0)
+        himmel.nach(5000, takt)
+
+    takt()
+    himmel.laufen()
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if len(a) >= 3 and a[0] == "aufgang":
+        aufgang(a[1], int(a[2]), *(a[3:5] if len(a) >= 5 else (None, None)))
+    elif len(a) >= 3 and a[0] == "untergang":
+        untergang(int(a[1]), a[2], *(a[3:5] if len(a) >= 5 else (None, None)))
+    else:
+        print(__doc__ or "Aufruf: sonne aufgang HH:MM MINUTEN [NAME URL] | sonne untergang MINUTEN aus|an [NAME URL]")
+        sys.exit(1)
+SONNEEOF
+cat > "$HEIM/.local/bin/lichtwecker" <<'WECKEREOF'
+#!/bin/bash
+# Lichtwecker-Menü: Wecker mit Sonnenaufgang stellen/löschen, Einschlafen mit Sonnenuntergang.
+# Die eigentliche Anzeige macht ~/.local/bin/sonne.
+BREIT='window { width: 60%; }'
+SONNE="$HOME/.local/bin/sonne"
+STATUS=/tmp/lichtwecker.status                 # "HH:MM|Minuten|Sender", liegt im RAM
+LETZTE="$HOME/.config/lichtwecker-letzte"       # zuletzt gestellte Weckzeit als Vorschlag
+SENDER_LISTE="$HOME/.config/radiosender.txt"
+NUR_LICHT="☀  Nur Licht, kein Radio"
+
+wecker_aktiv() { pgrep -f "sonne aufgang" >/dev/null; }
+
+waehle() {   # waehle "Frage" Eintrag …  -> gewählter Eintrag (leer bei Esc)
+  printf '%s\n' "${@:2}" | rofi -dmenu -i -p "$1" -no-custom -theme-str "$BREIT"
+}
+
+dauer_waehlen() {
+  local w
+  w=$(waehle "Dauer" "15 Minuten" "30 Minuten" "45 Minuten" "60 Minuten")
+  [ -n "$w" ] && echo "${w%% *}"
+}
+
+sender_waehlen() {   # -> "Name|URL", "-" für nur Licht, leer bei Abbruch
+  local liste=("$NUR_LICHT") s w
+  if [ -f "$SENDER_LISTE" ]; then
+    while IFS= read -r s; do [ -n "$s" ] && liste+=("📻  ${s%%|*}"); done < "$SENDER_LISTE"
+  fi
+  w=$(waehle "Radio dazu?" "${liste[@]}")
+  if [ -z "$w" ]; then return; fi
+  if [ "$w" = "$NUR_LICHT" ]; then echo "-"; return; fi
+  awk -F'|' -v n="${w#📻  }" '$1 == n { print; exit }' "$SENDER_LISTE"
+}
+
+starte_sonne() {     # starte_sonne ARGUMENTE … SENDER("Name|URL" oder "-")
+  local sender=${*: -1}
+  local args=("${@:1:$#-1}")
+  if [ "$sender" != "-" ]; then args+=("${sender%%|*}" "${sender#*|}"); fi
+  setsid "$SONNE" "${args[@]}" >/dev/null 2>&1 </dev/null &
+}
+
+MENUE=()
+if wecker_aktiv && [ -f "$STATUS" ]; then
+  IFS='|' read -r Z M S < "$STATUS"
+  MENUE+=("⏰  Wecker steht auf $Z  ($M Min.${S:+, $S})" "✖  Wecker löschen")
+fi
+MENUE+=("⏰  Wecker stellen …" "🌇  Einschlafen …")
+
+case "$(waehle "Lichtwecker" "${MENUE[@]}")" in
+  "✖  Wecker löschen")
+    pkill -f "sonne aufgang"; rm -f "$STATUS"
+    rofi -e "Wecker gelöscht." -theme-str "$BREIT" ;;
+
+  "⏰  Wecker stellen …")
+    VOR=$(cat "$LETZTE" 2>/dev/null || echo "07:00")
+    ZEIT=$(printf '' | rofi -dmenu -p "Weckzeit (z. B. 7:30)" -filter "$VOR" -l 0 -theme-str "$BREIT")
+    [ -z "$ZEIT" ] && exit 0
+    ZEIT=${ZEIT//./:}; ZEIT=${ZEIT// /}
+    [[ $ZEIT =~ ^[0-9]{1,2}$ ]] && ZEIT="$ZEIT:00"
+    if [[ $ZEIT =~ ^([0-9]{1,2}):([0-9]{2})$ ]] && (( 10#${BASH_REMATCH[1]} < 24 && 10#${BASH_REMATCH[2]} < 60 )); then
+      ZEIT=$(printf '%02d:%02d' "$((10#${BASH_REMATCH[1]}))" "$((10#${BASH_REMATCH[2]}))")
+    else
+      rofi -e "$ZEIT ist keine gültige Uhrzeit. Beispiel: 7:30" -theme-str "$BREIT"; exit 1
+    fi
+    MIN=$(dauer_waehlen);      [ -z "$MIN" ] && exit 0
+    SENDER=$(sender_waehlen);  [ -z "$SENDER" ] && exit 0
+    pkill -f "sonne aufgang"
+    starte_sonne aufgang "$ZEIT" "$MIN" "$SENDER"
+    NAME=""; [ "$SENDER" != "-" ] && NAME=${SENDER%%|*}
+    echo "$ZEIT|$MIN|$NAME" > "$STATUS"
+    mkdir -p "$(dirname "$LETZTE")"; echo "$ZEIT" > "$LETZTE"
+    rofi -e "Wecker gestellt: $ZEIT
+Sonnenaufgang beginnt um $(date -d "$ZEIT $MIN minutes ago" +%H:%M).
+Fernseher bitte anlassen!" -theme-str "$BREIT" ;;
+
+  "🌇  Einschlafen …")
+    MIN=$(dauer_waehlen);      [ -z "$MIN" ] && exit 0
+    SENDER=$(sender_waehlen);  [ -z "$SENDER" ] && exit 0
+    if wecker_aktiv; then
+      DANACH=an                # Wecker gestellt: Stick muss anbleiben
+    else
+      case "$(waehle "Danach" "⏻  Stick ausschalten (Fernseher geht meist in Standby)" "▪  Bildschirm schwarz lassen")" in
+        ⏻*) DANACH=aus ;;
+        ▪*) DANACH=an ;;
+        *)  exit 0 ;;
+      esac
+    fi
+    starte_sonne untergang "$MIN" "$DANACH" "$SENDER" ;;
+esac
+WECKEREOF
+chmod +x "$HEIM/.local/bin/sonne" "$HEIM/.local/bin/lichtwecker"
 
 # ---------------------------------------------------------------------
 # Auslastungsanzeige in der Leiste:  ⚙ CPU  ▦ RAM  ⇄ zram  ♨ Temperatur

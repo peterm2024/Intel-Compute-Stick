@@ -19,6 +19,7 @@ Startmenü – kein Desktop, keine Anmeldung.
 | Claude | claude.ai in Firefox |
 | Video abspielen | Kopierten Link (YouTube u. a.) im Vollbild abspielen – mpv + yt-dlp, ohne Browser |
 | Lampe | Bildschirm als farbige Leuchte: ◀ ▶ Farbe (Kerzenlicht … Pink), ▲ ▼ Helligkeit, OK sanfter Farbwechsel, Esc aus |
+| Lichtwecker | Wecker mit simuliertem Sonnenaufgang (15–60 Min., optional Radio, das langsam lauter wird) und Einschlafen mit Sonnenuntergang (Radio wird leiser, danach Stick aus oder Bildschirm schwarz). **Der Fernseher muss dafür anbleiben** – der Stick kann ihn nicht einschalten (kein HDMI-CEC); Auto-Standby des Fernsehers ausschalten |
 | Radio | Webradio: eigene Senderliste, Sendersuche über radio-browser.info, zeigt den laufenden Titel |
 | YouTube suchen | Trefferliste mit Vorschaubild, Kanal, Länge, Alter und Aufrufen; nach dem Video zurück zur Liste |
 | E-Mail | Claws Mail |
@@ -190,7 +191,7 @@ df -h /
 - **Auslastungsanzeige** in der Leiste (`~/.local/bin/auslastung`, tint2-Executor)
 - **apt** wiederholt abgebrochene Downloads bis zu 5× (`/etc/apt/apt.conf.d/80-wiederholen`)
 - **LibreOffice** startet hell (`GTK_THEME=Adwaita`), der Rest ist dunkel
-- **Bildschirmschoner** gegen Einbrennen: nach 10 Minuten ohne Eingabe wandern Uhrzeit, Datum und – falls das Radio läuft – Sender und Titel langsam über den schwarzen Bildschirm (`~/.local/bin/schoner`, gestartet von `xss-lock`). Videos halten ihn auf, beim Radio springt er an – der Ton läuft weiter. Jede Taste weckt
+- **Bildschirmschoner** gegen Einbrennen: nach 10 Minuten ohne Eingabe wandern Uhrzeit, Datum und – falls das Radio läuft – Sender und Titel langsam über den schwarzen Bildschirm (`~/.local/bin/schoner`, gestartet von `xss-lock`). Nachts (22–7 Uhr) und bei gestelltem Lichtwecker stark gedimmt. Videos halten ihn auf, beim Radio springt er an – der Ton läuft weiter. Jede Taste weckt
 - **Schrift** 96 dpi / DejaVu Sans 10 – damit passen auch große Dialoge auf 1280×720
 - **WLAN** wird vom NetworkManager verwaltet (Hotspots über „WLAN einrichten“ wählbar)
 
