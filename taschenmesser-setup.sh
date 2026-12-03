@@ -77,7 +77,7 @@ installiere() {
 
 echo ">> System, Treiber, Firmware"
 installiere sudo firmware-realtek firmware-misc-nonfree intel-microcode i965-va-driver \
-  zram-tools polkitd dbus-x11 python3 curl wget gpg unzip xdg-utils locales
+  zram-tools polkitd dbus-x11 python3 curl wget gpg unzip xdg-utils locales bluez
 
 echo ">> Grafische Oberfläche"
 installiere xserver-xorg-core xserver-xorg-input-libinput xinit x11-xserver-utils \
@@ -167,6 +167,7 @@ EOF
 systemctl enable fstrim.timer 2>/dev/null
 
 systemctl enable NetworkManager
+systemctl enable bluetooth 2>/dev/null
 
 # ---------------------------------------------------------------------
 # Firefox schlank machen (systemweit per Autoconfig, gilt auch für neue Profile)
@@ -307,7 +308,7 @@ cat > "$HEIM/.config/rofi/config.rasi" <<'EOF'
 configuration { font: "DejaVu Sans 20"; show-icons: false; }
 @theme "Arc-Dark"
 window { width: 45%; }
-listview { lines: 19; }
+listview { lines: 20; }
 EOF
 
 cat > "$HEIM/.local/bin/startmenue" <<'EOF'
@@ -330,6 +331,7 @@ EINTRAEGE=(
   "🖥  Terminal / SSH|lxterminal"
   "📁  Dateien|pcmanfm"
   "📶  WLAN einrichten|lxterminal -e nmtui"
+  "🔵  Bluetooth|lxterminal -e bluetoothctl"
   "🔊  Lautstärke|pavucontrol"
   "⬆  System aktualisieren|lxterminal -e bash -c 'sudo apt update && sudo apt full-upgrade -y; sudo apt clean; sudo yt-dlp -U; sudo deno upgrade; read -p \"Fertig – Enter drücken\"'"
   "🔁  Neu starten|systemctl reboot"

@@ -29,6 +29,7 @@ Startmenü – kein Desktop, keine Anmeldung.
 | Terminal / SSH | LXTerminal mit SSH-Client |
 | Dateien | PCManFM |
 | WLAN einrichten | nmtui (NetworkManager) |
+| Bluetooth | bluetoothctl (z. B. iPhone mit „Bluetouch“ als Tastatur/Touchpad) |
 | Lautstärke | pavucontrol |
 | System aktualisieren / Neu starten / Ausschalten | |
 
@@ -182,6 +183,8 @@ df -h /
 | Video startet nicht | Erst „System aktualisieren“ (aktualisiert yt-dlp und Deno), YouTube ändert sich häufig |
 | `zramswap` lässt sich nicht neu starten („Argument ist ungültig“) | Nie bei belegter Auslagerung neu starten. Lösung: `sudo reboot` |
 | Gastnetz: Stick per SSH nicht erreichbar | Gastnetze sind vom Heimnetz getrennt – für SSH ins normale WLAN wechseln |
+| Bluetooth-Gerät koppeln | F1 → Bluetooth: `power on`, `scan on` – sobald das Gerät erscheint `scan off`, dann `pair`, `trust`, `connect` mit seiner Adresse |
+| WLAN bricht beim Bluetooth-Suchen ab | WLAN und Bluetooth teilen sich eine Antenne – Suche kurz halten, Kopplung am besten direkt am Stick statt per SSH |
 | WLAN fehlt in der Liste | Der WLAN-Chip kann nur 2,4 GHz, reine 5-GHz-Netze erscheinen nicht |
 | Speicher voll | `df -h /` prüfen; eigene Dateien auf eine microSD legen |
 | Signal einrichten | Beim ersten Start QR-Code mit dem Handy scannen (Signal → Einstellungen → Gekoppelte Geräte) |
