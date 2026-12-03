@@ -17,6 +17,8 @@ Startmenü – kein Desktop, keine Anmeldung.
 |---|---|
 | Internet | Firefox ESR (auf 1 GB RAM getrimmt) |
 | Claude | claude.ai in Firefox |
+| Video abspielen | Kopierten Link (YouTube u. a.) im Vollbild abspielen – mpv + yt-dlp, ohne Browser |
+| YouTube suchen | Suchen, Treffer im Menü wählen, abspielen; nach dem Video zurück zur Trefferliste |
 | E-Mail | Claws Mail |
 | Kalender | calcurse |
 | Schreiben / Tabelle | LibreOffice Writer / Calc (helles Design) |
@@ -41,6 +43,12 @@ Außerdem an Bord: `testdisk`, `ddrescue`, `htop`, `ncdu`, PDF-Betrachter `mupdf
 | Alt+F4 | Programm schließen |
 | Strg+Alt+T | Terminal |
 | F11 | Vollbild |
+
+Im Videoplayer: **Leertaste** Pause · **Pfeiltasten** spulen · **9 / 0** leiser/lauter · **q** beenden.
+
+### Auslastungsanzeige in der Leiste
+
+`⚙ 36%  ▦ 72%  ⇄ 80M  ♨ 54°` – CPU-Last · belegter Arbeitsspeicher · Auslagerung (zram, nur wenn benutzt) · Temperatur.
 
 ---
 
@@ -107,16 +115,56 @@ Nach dem Neustart startet der Stick direkt ins Startmenü.
 > Hinweis: Am Ende übergibt das Skript das WLAN vom Debian-Installer an den
 > NetworkManager. Danach kann sich die IP-Adresse ändern – deshalb per Name verbinden.
 
+### 4. Optional: Swap-Partition löschen und Platz zurückholen (~745 MB)
+
+Der Debian-Installer legt hinter `/` eine Swap-Partition an. Das Skript schaltet sie ab
+(Auslagerung läuft über zram im RAM), die Partition belegt aber weiter Platz.
+So wird sie gelöscht und `/` im laufenden Betrieb vergrößert.
+
+Erst prüfen, ob die Aufteilung passt und wie die eMMC heißt (`mmcblk1` oder `mmcblk2`):
+
+```bash
+lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS
+```
+
+Nur weitermachen, wenn die **letzte** Partition die Swap-Partition ist und direkt auf `/` folgt
+(z. B. `p1` = `/boot/efi`, `p2` = `/`, `p3` = `swap`). `mmcblk1` ggf. anpassen:
+
+```bash
+sudo apt install -y cloud-guest-utils
+sudo sfdisk --delete /dev/mmcblk1 3
+sudo growpart /dev/mmcblk1 2       # meldet "pt_resize failed" – normal, weil / auf der eMMC läuft
+sudo sfdisk -l /dev/mmcblk1        # Kontrolle: p3 weg, p2 reicht bis ans Ende, Start von p2 unverändert
+sudo reboot
+```
+
+Nach dem Neustart (Name der eMMC erneut mit `lsblk` prüfen):
+
+```bash
+sudo resize2fs /dev/mmcblk1p2
+df -h /
+```
+
 ---
 
 ## Was das Skript einstellt
 
 - **Automatische Anmeldung** auf tty1 und Start von Openbox mit Leiste (tint2), WLAN- und Lautstärke-Symbol
 - **Startmenü** (`~/.local/bin/startmenue`, rofi) mit großer Schrift für den Fernseher
-- **zram**: komprimierter Auslagerungsspeicher (wirkt wie ~1,5 GB RAM), Systemprotokoll auf 50 MB begrenzt
+- **zram** mit 100 % des RAM: komprimierte Auslagerung (~3:1) statt Swap auf der eMMC
+- **eMMC schonen** (sie verschleißt bei Dauerschreiben):
+  Swap-Partition aus · `/` mit `noatime,commit=60` · Systemprotokoll nur im RAM ·
+  Firefox ohne Festplatten-Cache · `/tmp` liegt bei Debian 13 ohnehin im RAM · wöchentliches TRIM.
+  Nachmessen: `awk '{printf "%.1f MB\n", $7*512/1048576}' /sys/block/mmcblk1/stat` (seit dem Start geschrieben)
 - **Firefox** systemweit getrimmt über `/usr/lib/firefox-esr/taschenmesser.cfg`:
   ein Inhaltsprozess statt Site-Isolation (Fission aus), kein Prefetch, keine Telemetrie/Pocket,
-  kein Autoplay, VA-API für H.264. Werte sind Vorgaben und lassen sich in `about:config` ändern.
+  kein Autoplay, Videopuffer max. 50 MB, VA-API für H.264. Werte sind Vorgaben und lassen sich in `about:config` ändern.
+- **Videoplayer** mpv + yt-dlp + Deno (beide direkt von den Projekten, Debian-Pakete sind für YouTube zu alt);
+  720p in H.264, damit der Grafikchip dekodiert. Updates laufen über „System aktualisieren“ mit.
+  Das Starten eines Videos dauert ein paar Sekunden (yt-dlp löst die YouTube-Schutzmechanismen mit Deno),
+  dafür braucht das Abspielen viel weniger RAM als YouTube im Browser.
+- **Auslastungsanzeige** in der Leiste (`~/.local/bin/auslastung`, tint2-Executor)
+- **apt** wiederholt abgebrochene Downloads bis zu 5× (`/etc/apt/apt.conf.d/80-wiederholen`)
 - **LibreOffice** startet hell (`GTK_THEME=Adwaita`), der Rest ist dunkel
 - **Schrift** 96 dpi / DejaVu Sans 10 – damit passen auch große Dialoge auf 1280×720
 - **WLAN** wird vom NetworkManager verwaltet (Hotspots über „WLAN einrichten“ wählbar)
@@ -130,7 +178,11 @@ Nach dem Neustart startet der Stick direkt ins Startmenü.
 | Netzwerk-Symbol mit rotem X | WLAN läuft noch über `/etc/network/interfaces` – Skript erneut starten oder F1 → WLAN einrichten |
 | Nur 1280×720 | Liegt am angeschlossenen Gerät (z. B. HDMI-Capture-Adapter). An einem Full-HD-TV wird automatisch 1920×1080 verwendet |
 | `about:support` zeigt „Fission-Fenster 1/1“ | Firefox-Trimmung greift nicht: prüfen, ob `/usr/lib/firefox-esr/taschenmesser.cfg` existiert, Firefox ganz schließen und neu starten |
-| YouTube ruckelt | Grafikchip kann nur H.264 → Firefox-Erweiterung „enhanced-h264ify“ |
+| YouTube ruckelt im Browser | Lieber F1 → „YouTube suchen“ nehmen. Im Browser hilft die Erweiterung „enhanced-h264ify“ (Grafikchip kann nur H.264) |
+| Video startet nicht | Erst „System aktualisieren“ (aktualisiert yt-dlp und Deno), YouTube ändert sich häufig |
+| `zramswap` lässt sich nicht neu starten („Argument ist ungültig“) | Nie bei belegter Auslagerung neu starten. Lösung: `sudo reboot` |
+| Gastnetz: Stick per SSH nicht erreichbar | Gastnetze sind vom Heimnetz getrennt – für SSH ins normale WLAN wechseln |
+| WLAN fehlt in der Liste | Der WLAN-Chip kann nur 2,4 GHz, reine 5-GHz-Netze erscheinen nicht |
 | Speicher voll | `df -h /` prüfen; eigene Dateien auf eine microSD legen |
 | Signal einrichten | Beim ersten Start QR-Code mit dem Handy scannen (Signal → Einstellungen → Gekoppelte Geräte) |
 

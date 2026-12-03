@@ -59,9 +59,10 @@ if [ -f /etc/apt/sources.list ] && grep -q "^deb " /etc/apt/sources.list \
   sed -i -E 's/^(deb(-src)? .* main)(.*)$/\1 contrib non-free non-free-firmware/' /etc/apt/sources.list
 fi
 
-# WLAN auf dem Stick ist wackelig: Downloads mehrfach wiederholen
-APT=(apt-get -o Acquire::Retries=5 -y --no-install-recommends)
-apt-get -o Acquire::Retries=5 update
+# WLAN auf dem Stick ist wackelig: Downloads mehrfach wiederholen (auch später bei Updates)
+echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-wiederholen
+APT=(apt-get -y --no-install-recommends)
+apt-get update
 
 # Installiert Pakete; schlägt die Sammelinstallation fehl (z. B. WLAN-Abbruch),
 # wird jedes Paket einzeln versucht und Fehlendes notiert
@@ -90,7 +91,8 @@ installiere firefox-esr firefox-esr-l10n-de \
   claws-mail claws-mail-i18n claws-mail-vcalendar-plugin calcurse \
   libreoffice-writer libreoffice-calc libreoffice-gtk3 libreoffice-l10n-de \
   qalculate-gtk mousepad mupdf feh \
-  openssh-client keepassxc htop ncdu testdisk gddrescue
+  openssh-client keepassxc htop ncdu testdisk gddrescue \
+  mpv xclip
 
 [ "$SSHSERVER" = "ja" ] && installiere openssh-server
 
@@ -100,29 +102,69 @@ if [ "$SIGNAL" = "ja" ]; then
     -o /usr/share/keyrings/signal-desktop-keyring.gpg
   echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/signal-desktop-keyring.gpg] https://updates.signal.org/desktop/apt xenial main' \
     > /etc/apt/sources.list.d/signal-xenial.list
-  apt-get -o Acquire::Retries=5 update && installiere signal-desktop
+  apt-get update && installiere signal-desktop
+fi
+
+# ---------------------------------------------------------------------
+# YouTube ohne Browser: yt-dlp + Deno (direkt von den Projekten – die
+# Debian-Pakete sind für YouTube zu alt). Updates über "System aktualisieren".
+# ---------------------------------------------------------------------
+echo ">> yt-dlp und Deno"
+if [ ! -x /usr/local/bin/yt-dlp ]; then
+  wget -qO /usr/local/bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp \
+    && chmod +x /usr/local/bin/yt-dlp \
+    || { rm -f /usr/local/bin/yt-dlp; echo "!! yt-dlp konnte nicht geladen werden" | tee -a /root/taschenmesser-fehlend.txt; }
+fi
+if [ ! -x /usr/local/bin/deno ] && [ "$ARCH" = "amd64" ]; then
+  wget -qO /tmp/deno.zip https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip \
+    && unzip -o -q /tmp/deno.zip -d /usr/local/bin \
+    || echo "!! Deno konnte nicht geladen werden (YouTube im Videoplayer geht dann nicht)" | tee -a /root/taschenmesser-fehlend.txt
+  rm -f /tmp/deno.zip
 fi
 
 usermod -aG sudo,netdev,audio,video "$BENUTZER"
 
 # ---------------------------------------------------------------------
-# Sparsam mit RAM und eMMC
+# Sparsam mit RAM – und die eMMC schonen (sie verschleißt bei Dauerschreiben)
 # ---------------------------------------------------------------------
-# komprimierter Arbeitsspeicher-Auslagerungsbereich (wirkt wie ~1,5 GB RAM)
+# komprimierte Auslagerung im RAM (zram, ~3:1) statt Swap auf der eMMC.
+# Hinweis: zramswap NICHT bei voller Auslagerung neu starten – dann wandert der
+# Inhalt auf andere Swap-Bereiche und das Gerät lässt sich nicht neu anlegen.
 cat > /etc/default/zramswap <<'EOF'
 ALGO=zstd
-PERCENT=60
+PERCENT=100
 PRIORITY=100
 EOF
-systemctl enable --now zramswap 2>/dev/null
+systemctl enable zramswap 2>/dev/null
+systemctl is-active -q zramswap || systemctl start zramswap 2>/dev/null
 echo "vm.swappiness=100" > /etc/sysctl.d/90-zram.conf
 
-# Systemprotokoll klein halten (schont den 8-GB-Speicher)
+# Swap-Partition des Debian-Installers abschalten (Platz zurückholen: siehe README)
+if grep -qE '^[^#].*[[:space:]]swap[[:space:]]' /etc/fstab; then
+  echo ">> Swap auf der eMMC abschalten"
+  for s in $(swapon --noheadings --show=NAME | grep -v zram); do swapoff "$s" || true; done
+  sed -i '/^[^#].*[[:space:]]swap[[:space:]]/ s/^/#/' /etc/fstab
+  echo "RESUME=none" > /etc/initramfs-tools/conf.d/resume     # sonst 30 s Wartezeit beim Booten
+  update-initramfs -u
+fi
+# CD-Eintrag des Installers (war die SD-Karte) entfernen
+sed -i '/^[^#].*\/media\/cdrom/ s/^/#/' /etc/fstab
+
+# Dateisystem: keine Zugriffszeiten schreiben, Schreibvorgänge bündeln (max. 1x/Minute)
+grep -q noatime /etc/fstab || \
+  sed -i '/^[^#].*[[:space:]]\/[[:space:]].*ext4/ s/errors=remount-ro/noatime,commit=60,errors=remount-ro/' /etc/fstab
+systemctl daemon-reload
+
+# Systemprotokoll nur im RAM (geht beim Neustart verloren – für ein Notfallgerät ok)
 mkdir -p /etc/systemd/journald.conf.d
 cat > /etc/systemd/journald.conf.d/klein.conf <<'EOF'
 [Journal]
-SystemMaxUse=50M
+Storage=volatile
+RuntimeMaxUse=30M
 EOF
+
+# eMMC wöchentlich trimmen (besserer Verschleißausgleich)
+systemctl enable fstrim.timer 2>/dev/null
 
 systemctl enable NetworkManager
 
@@ -148,7 +190,8 @@ defaultPref("dom.ipc.processPrelaunch.enabled", false);
 defaultPref("browser.tabs.unloadOnLowMemory", true);
 // --- Speicher und Cache ---
 defaultPref("browser.cache.memory.capacity", 32768);
-defaultPref("browser.cache.disk.capacity", 102400);
+defaultPref("browser.cache.disk.enable", false);     // kein Cache auf der eMMC
+defaultPref("media.cache_size", 51200);              // Videopuffer (liegt in /tmp = RAM) auf 50 MB
 defaultPref("browser.sessionhistory.max_total_viewers", 0);
 defaultPref("browser.sessionstore.interval", 60000);
 defaultPref("browser.sessionstore.max_tabs_undo", 5);
@@ -264,7 +307,7 @@ cat > "$HEIM/.config/rofi/config.rasi" <<'EOF'
 configuration { font: "DejaVu Sans 20"; show-icons: false; }
 @theme "Arc-Dark"
 window { width: 45%; }
-listview { lines: 17; }
+listview { lines: 19; }
 EOF
 
 cat > "$HEIM/.local/bin/startmenue" <<'EOF'
@@ -274,6 +317,8 @@ cat > "$HEIM/.local/bin/startmenue" <<'EOF'
 EINTRAEGE=(
   "🌐  Internet (Firefox)|firefox-esr"
   "🤖  Claude (im Browser)|firefox-esr https://claude.ai"
+  "▶  Video abspielen (Link)|~/.local/bin/video"
+  "🔎  YouTube suchen|~/.local/bin/ytsuche"
   "✉  E-Mail (Claws Mail)|claws-mail"
   "📅  Kalender (calcurse)|lxterminal -e calcurse"
   "📝  Schreiben (LibreOffice Writer)|env GTK_THEME=Adwaita libreoffice --writer"
@@ -286,7 +331,7 @@ EINTRAEGE=(
   "📁  Dateien|pcmanfm"
   "📶  WLAN einrichten|lxterminal -e nmtui"
   "🔊  Lautstärke|pavucontrol"
-  "⬆  System aktualisieren|lxterminal -e bash -c 'sudo apt update && sudo apt full-upgrade -y; sudo apt clean; read -p \"Fertig – Enter drücken\"'"
+  "⬆  System aktualisieren|lxterminal -e bash -c 'sudo apt update && sudo apt full-upgrade -y; sudo apt clean; sudo yt-dlp -U; sudo deno upgrade; read -p \"Fertig – Enter drücken\"'"
   "🔁  Neu starten|systemctl reboot"
   "⏻  Ausschalten|systemctl poweroff"
 )
@@ -304,6 +349,100 @@ for e in "${EINTRAEGE[@]}"; do
 done
 EOF
 chmod +x "$HEIM/.local/bin/startmenue"
+
+# ---------------------------------------------------------------------
+# Videoplayer: Link abspielen und YouTube durchsuchen (mpv + yt-dlp)
+# ---------------------------------------------------------------------
+mkdir -p "$HEIM/.config/mpv"
+cat > "$HEIM/.config/mpv/mpv.conf" <<'EOF'
+# Taschenmesser: Videos sparsam abspielen (720p H.264 -> Grafikchip dekodiert)
+fs=yes
+force-window=immediate
+hwdec=vaapi
+ytdl-format=bestvideo[height<=720][vcodec^=avc1]+bestaudio/best[height<=720]/best
+demuxer-max-bytes=50MiB
+demuxer-max-back-bytes=10MiB
+EOF
+
+cat > "$HEIM/.local/bin/video" <<'EOF'
+#!/bin/bash
+# Spielt einen Video-Link (YouTube u. a.) im Vollbild ab.
+# Ein vorher kopierter Link wird automatisch eingesetzt.
+LINK=$(xclip -o -selection clipboard 2>/dev/null | head -1)
+case "$LINK" in http*) ;; *) LINK="" ;; esac
+LINK=$(printf '' | rofi -dmenu -p "Video-Link" -filter "$LINK" -l 0)
+[ -z "$LINK" ] && exit 0
+mpv "$LINK" || rofi -e "Video konnte nicht abgespielt werden."
+EOF
+
+cat > "$HEIM/.local/bin/ytsuche" <<'EOF'
+#!/bin/bash
+# YouTube durchsuchen und im Videoplayer abspielen – ohne Browser.
+# Nach dem Video erscheint wieder die Trefferliste; Esc beendet.
+BREIT='window { width: 80%; }'
+SUCHE=$(printf '' | rofi -dmenu -p "YouTube suchen" -l 0 -theme-str "$BREIT")
+[ -z "$SUCHE" ] && exit 0
+
+rofi -e "Suche: $SUCHE …" -theme-str "$BREIT" &
+HINWEIS=$!
+LISTE=$(yt-dlp --flat-playlist --no-warnings \
+          --print "%(title)s  ·  %(channel)s  ·  %(duration_string)s"$'\t'"%(id)s" \
+          "ytsearch20:$SUCHE" 2>/dev/null)
+kill "$HINWEIS" 2>/dev/null; wait "$HINWEIS" 2>/dev/null
+
+if [ -z "$LISTE" ]; then
+  rofi -e "Nichts gefunden – oder keine Internetverbindung." -theme-str "$BREIT"
+  exit 1
+fi
+
+while true; do
+  NR=$(printf '%s\n' "$LISTE" | cut -f1 \
+       | rofi -dmenu -i -p "Video" -format i -no-custom -theme-str "$BREIT")
+  [ -z "$NR" ] && exit 0
+  ID=$(printf '%s\n' "$LISTE" | sed -n "$((NR + 1))p" | cut -f2)
+  mpv "https://www.youtube.com/watch?v=$ID" || rofi -e "Video konnte nicht abgespielt werden." -theme-str "$BREIT"
+done
+EOF
+chmod +x "$HEIM/.local/bin/video" "$HEIM/.local/bin/ytsuche"
+
+# ---------------------------------------------------------------------
+# Auslastungsanzeige in der Leiste:  ⚙ CPU  ▦ RAM  ⇄ zram  ♨ Temperatur
+# ---------------------------------------------------------------------
+cat > "$HEIM/.local/bin/auslastung" <<'EOF'
+#!/bin/bash
+# Auslastung für die tint2-Leiste:  ⚙ CPU  ▦ RAM  ⇄ Auslagerung  ♨ Temperatur
+read -r _ u n s i w x y z _ < /proc/stat; t1=$((u+n+s+i+w+x+y+z)); l1=$((i+w))
+sleep 1
+read -r _ u n s i w x y z _ < /proc/stat; t2=$((u+n+s+i+w+x+y+z)); l2=$((i+w))
+cpu=$(( 100 * ((t2-t1) - (l2-l1)) / (t2-t1) ))
+mem=$(awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2} /^SwapTotal/{st=$2} /^SwapFree/{sf=$2}
+  END{printf "▦ %d%%", 100*(t-a)/t; s=(st-sf)/1024; if (s>=1) printf "  ⇄ %dM", s}' /proc/meminfo)
+temp=""
+for z in /sys/class/thermal/thermal_zone*/temp; do
+  [ -r "$z" ] && { v=$(cat "$z"); [ "$v" -gt 0 ] 2>/dev/null && temp="  ♨ $((v/1000))°" && break; }
+done
+echo "⚙ ${cpu}%  ${mem}${temp}"
+EOF
+chmod +x "$HEIM/.local/bin/auslastung"
+
+mkdir -p "$HEIM/.config/tint2"
+[ -f "$HEIM/.config/tint2/tint2rc" ] || cp /etc/xdg/tint2/tint2rc "$HEIM/.config/tint2/"
+if ! grep -q auslastung "$HEIM/.config/tint2/tint2rc"; then
+  sed -i '/^panel_items/ s/C/EC/' "$HEIM/.config/tint2/tint2rc"
+  cat >> "$HEIM/.config/tint2/tint2rc" <<'EOF'
+
+# Auslastungsanzeige (Taschenmesser)
+execp = new
+execp_command = ~/.local/bin/auslastung
+execp_interval = 3
+execp_has_icon = 0
+execp_continuous = 0
+execp_font = DejaVu Sans 10
+execp_font_color = #ffffff 100
+execp_padding = 8 0
+execp_centered = 1
+EOF
+fi
 
 # kleine Hilfe im Home-Ordner
 cat > "$HEIM/TASTEN.txt" <<'EOF'
