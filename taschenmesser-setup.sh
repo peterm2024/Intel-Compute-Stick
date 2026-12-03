@@ -293,6 +293,16 @@ tasten = """
   <keybind key="F11"><action name="ToggleFullscreen"/></keybind>
   <keybind key="W-Up"><action name="ToggleMaximize"/></keybind>
 """
+# Lautstärke: Win+Plus/Minus/M, Medientasten der K400+ und der Bluetouch-Fernbedienung
+laut  = "wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+"
+leise = "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
+stumm = "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+for keys, cmd in (("W-plus W-KP_Add XF86AudioRaiseVolume", laut),
+                  ("W-minus W-KP_Subtract XF86AudioLowerVolume", leise),
+                  ("W-m XF86AudioMute", stumm)):
+    for k in keys.split():
+        tasten += f'  <keybind key="{k}"><action name="Execute"><command>{cmd}</command></action></keybind>\n'
+
 s = s.replace("<keyboard>", "<keyboard>" + tasten, 1)
 # neue Fenster automatisch maximieren (TV-Betrieb)
 regel = """<application class="*"><maximized>yes</maximized><decor>yes</decor></application>"""

@@ -47,6 +47,26 @@ Außerdem an Bord: `testdisk`, `ddrescue`, `htop`, `ncdu`, PDF-Betrachter `mupdf
 
 Im Videoplayer: **Leertaste** Pause · **Pfeiltasten** spulen · **9 / 0** leiser/lauter · **q** beenden.
 
+Lautstärke: **Win+Plus / Win+Minus / Win+M** (stumm) oder die Medientasten der Tastatur.
+
+### iPhone als Fernbedienung (Bluetouch)
+
+Mit der App **Bluetouch** wird das iPhone zu Touchpad, Tastatur und Fernbedienung.
+In [`bluetouch/taschenmesser-layout.json`](bluetouch/taschenmesser-layout.json) liegt ein fertiges Layout
+(3 × 6 Knöpfe, Import in der App – eigene Layouts erfordern die Pro-/Lifetime-Version):
+
+| | | |
+|---|---|---|
+| ☰ Menü (F1) | ▲ | ✕ Schließen (Alt+F4) |
+| ◀ | OK (Enter) | ▶ |
+| ↩ Zurück (Esc) | ▼ | ⇆ Wechseln (Alt+Tab) |
+| ⇞ Seite hoch | ⏯ Pause (Leertaste) | ⇟ Seite runter |
+| 🔉 Leiser | 🔇 Stumm | 🔊 Lauter |
+| ⛶ Vollbild (F11) | ⏹ Video beenden | ⌫ Löschen |
+
+Suchbegriffe tippt man am bequemsten im Textfeld der App-Startseite („Enter text and press send“) –
+mit iPhone-Tastatur oder Diktat – und schickt sie auf einmal.
+
 ### Auslastungsanzeige in der Leiste
 
 `⚙ 36%  ▦ 72%  ⇄ 80M  ♨ 54°` – CPU-Last · belegter Arbeitsspeicher · Auslagerung (zram, nur wenn benutzt) · Temperatur.
