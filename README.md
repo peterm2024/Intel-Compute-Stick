@@ -22,6 +22,7 @@ Startmenü – kein Desktop, keine Anmeldung.
 | Lichtwecker | Wecker mit simuliertem Sonnenaufgang (15–60 Min., optional Radio, das langsam lauter wird) und Einschlafen mit Sonnenuntergang (Radio wird leiser, danach Stick aus oder Bildschirm schwarz). **Der Fernseher muss dafür anbleiben** – der Stick kann ihn nicht einschalten (kein HDMI-CEC); Auto-Standby des Fernsehers ausschalten |
 | Kamera | USB-Webcam mit guvcview: Livebild, **I** = Foto, **V** = Video an/aus (mit Ton, wenn die Kamera ein Mikrofon hat); Blitz und „● Aufnahme“ als Rückmeldung. Speichert auf die SD-Karte (`~/SD/Fotos`, `~/SD/Videos`), ohne Karte in `~/Bilder` und `~/Videos` |
 | Radio | Webradio: eigene Senderliste, Sendersuche über radio-browser.info, zeigt den laufenden Titel |
+| VLC Mediaplayer | Videos und Musik von SD-Karte, USB oder Netzwerk abspielen – mit Menüs, Playlisten und Untertiteln |
 | YouTube suchen | Trefferliste mit Vorschaubild, Kanal, Länge, Alter und Aufrufen; nach dem Video zurück zur Liste |
 | E-Mail | Claws Mail |
 | Kalender | calcurse |

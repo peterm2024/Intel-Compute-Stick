@@ -94,7 +94,7 @@ installiere firefox-esr firefox-esr-l10n-de \
   libreoffice-writer libreoffice-calc libreoffice-gtk3 libreoffice-l10n-de \
   qalculate-gtk mousepad mupdf feh \
   openssh-client keepassxc htop ncdu testdisk gddrescue \
-  mpv xclip xss-lock python3-tk guvcview
+  mpv xclip xss-lock python3-tk guvcview vlc
 
 [ "$SSHSERVER" = "ja" ] && installiere openssh-server
 
@@ -345,6 +345,7 @@ EINTRAEGE=(
   "🤖  Claude (im Browser)|firefox-esr https://claude.ai"
   "▶  Video abspielen (Link)|~/.local/bin/video"
   "🔎  YouTube suchen|~/.local/bin/ytsuche"
+  "🎬  VLC Mediaplayer|vlc"
   "📻  Radio|~/.local/bin/radio"
   "💡  Lampe|~/.local/bin/lampe"
   "⏰  Lichtwecker|~/.local/bin/lichtwecker"
