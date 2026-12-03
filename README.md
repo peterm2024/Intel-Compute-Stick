@@ -184,6 +184,7 @@ df -h /
 | `zramswap` lässt sich nicht neu starten („Argument ist ungültig“) | Nie bei belegter Auslagerung neu starten. Lösung: `sudo reboot` |
 | Gastnetz: Stick per SSH nicht erreichbar | Gastnetze sind vom Heimnetz getrennt – für SSH ins normale WLAN wechseln |
 | Bluetooth-Gerät koppeln | F1 → Bluetooth: `power on`, `scan on` – sobald das Gerät erscheint `scan off`, dann `pair`, `trust`, `connect` mit seiner Adresse |
+| iPhone (Bluetouch) zeigt „verbunden“, aber nichts kommt an | Auf dem iPhone Bluetooth kurz aus- und wieder einschalten |
 | WLAN bricht beim Bluetooth-Suchen ab | WLAN und Bluetooth teilen sich eine Antenne – Suche kurz halten, Kopplung am besten direkt am Stick statt per SSH |
 | WLAN fehlt in der Liste | Der WLAN-Chip kann nur 2,4 GHz, reine 5-GHz-Netze erscheinen nicht |
 | Speicher voll | `df -h /` prüfen; eigene Dateien auf eine microSD legen |
