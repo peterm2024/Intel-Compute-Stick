@@ -45,6 +45,7 @@ Außerdem an Bord: `testdisk`, `ddrescue`, `htop`, `ncdu`, PDF-Betrachter `mupdf
 |---|---|
 | F1 / Windows+Leertaste | Startmenü |
 | Win+Tab | reihum durch alle offenen Programme |
+| Win+R / S / L / W / K | Radio · YouTube suchen · Lampe · Lichtwecker · Kamera direkt starten |
 | Alt+Tab | zum zuletzt benutzten Programm |
 | Alt+F4 | Programm schließen |
 | Strg+Alt+T | Terminal |

@@ -300,6 +300,11 @@ tasten = """
   <keybind key="F11"><action name="ToggleFullscreen"/></keybind>
   <keybind key="W-Up"><action name="ToggleMaximize"/></keybind>
   <keybind key="W-Tab"><action name="NextWindow"><linear>yes</linear><dialog>none</dialog><bar>no</bar></action></keybind>
+  <keybind key="W-r"><action name="Execute"><command>~/.local/bin/radio</command></action></keybind>
+  <keybind key="W-s"><action name="Execute"><command>~/.local/bin/ytsuche</command></action></keybind>
+  <keybind key="W-l"><action name="Execute"><command>~/.local/bin/lampe</command></action></keybind>
+  <keybind key="W-w"><action name="Execute"><command>~/.local/bin/lichtwecker</command></action></keybind>
+  <keybind key="W-k"><action name="Execute"><command>~/.local/bin/kamera</command></action></keybind>
 """
 # Lautstärke: Win+Plus/Minus/M, Medientasten der K400+ und der Bluetouch-Fernbedienung
 laut  = "wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+"
@@ -1366,6 +1371,7 @@ fi
 cat > "$HEIM/TASTEN.txt" <<'EOF'
 F1 / Windows+Leertaste  Startmenü
 Win+Tab                 reihum durch alle Programme
+Win+R / S / L / W / K   Radio / YouTube-Suche / Lampe / Lichtwecker / Kamera
 Alt+Tab                 zum zuletzt benutzten Programm
 Alt+F4                  Programm schließen
 Strg+Alt+T              Terminal
