@@ -339,6 +339,7 @@ EINTRAEGE=(
   "▶  Video abspielen (Link)|~/.local/bin/video"
   "🔎  YouTube suchen|~/.local/bin/ytsuche"
   "📻  Radio|~/.local/bin/radio"
+  "💡  Lampe|~/.local/bin/lampe"
   "✉  E-Mail (Claws Mail)|claws-mail"
   "📅  Kalender (calcurse)|lxterminal -e calcurse"
   "📝  Schreiben (LibreOffice Writer)|env GTK_THEME=Adwaita libreoffice --writer"
@@ -696,6 +697,139 @@ bewegen()
 fenster.mainloop()
 SCHONEREOF
 chmod +x "$HEIM/.local/bin/schoner"
+
+# Lampe: Bildschirm als farbige Leuchte (◀▶ Farbe, ▲▼ Helligkeit, OK Farbwechsel)
+cat > "$HEIM/.local/bin/lampe" <<'LAMPEEOF'
+#!/usr/bin/python3
+# Lampe: der ganze Bildschirm leuchtet in einer Farbe.
+#   ◀ / ▶      Farbe wechseln
+#   ▲ / ▼      heller / dunkler
+#   OK (Enter) Farbwechsel-Modus an/aus (sanftes Durchlaufen aller Farben)
+#   Esc oder q Lampe aus
+# Farbe und Helligkeit werden beim Beenden gemerkt.
+import colorsys, json, os, subprocess, time, tkinter as tk
+
+SPEICHER = os.path.expanduser("~/.config/lampe.json")
+FARBEN = [  # Name, (R, G, B)
+    ("Kerzenlicht", (255, 147, 41)),
+    ("Warmweiß",    (255, 197, 143)),
+    ("Neutralweiß", (255, 241, 224)),
+    ("Kaltweiß",    (235, 245, 255)),
+    ("Rot",         (255, 30, 20)),
+    ("Orange",      (255, 110, 0)),
+    ("Gelb",        (255, 220, 0)),
+    ("Grün",        (40, 220, 60)),
+    ("Türkis",      (0, 210, 200)),
+    ("Blau",        (30, 80, 255)),
+    ("Violett",     (150, 50, 255)),
+    ("Pink",        (255, 60, 170)),
+]
+STUFEN = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]   # Helligkeit in Prozent
+
+try:
+    zustand = json.load(open(SPEICHER, encoding="utf-8"))
+except (OSError, ValueError):
+    zustand = {}
+farbe = min(max(int(zustand.get("farbe", 1)), 0), len(FARBEN) - 1)
+stufe = min(max(int(zustand.get("stufe", 7)), 0), len(STUFEN) - 1)
+wechsel = bool(zustand.get("wechsel", False))
+farbton = 0.0
+letzter_reset = 0.0
+
+fenster = tk.Tk()
+fenster.configure(cursor="none")
+B, H = fenster.winfo_screenwidth(), fenster.winfo_screenheight()
+fenster.geometry(f"{B}x{H}+0+0")
+fenster.attributes("-fullscreen", True)
+fenster.attributes("-topmost", True)
+flaeche = tk.Canvas(fenster, highlightthickness=0)
+flaeche.pack(fill="both", expand=True)
+hinweis = flaeche.create_text(B // 2, H - H // 10, fill="black", font=("DejaVu Sans", -(H // 22)), text="")
+hinweis_bis = 0.0
+
+
+def hex_farbe(rgb, prozent):
+    return "#%02x%02x%02x" % tuple(round(c * prozent / 100) for c in rgb)
+
+
+def anzeigen():
+    """Fläche einfärben und kurz Farbname + Helligkeit einblenden."""
+    if wechsel:
+        rgb = tuple(round(c * 255) for c in colorsys.hsv_to_rgb(farbton, 0.9, 1.0))
+        name = "Farbwechsel"
+    else:
+        name, rgb = FARBEN[farbe]
+    prozent = STUFEN[stufe]
+    flaeche.configure(background=hex_farbe(rgb, prozent))
+    # Schrift: hell auf dunklem, dunkel auf hellem Grund
+    hell = sum(c * prozent / 100 for c in rgb) / 3 > 110
+    flaeche.itemconfigure(hinweis, fill="#202020" if hell else "#d0d0d0")
+    return name, prozent
+
+
+def melden():
+    global hinweis_bis
+    name, prozent = anzeigen()
+    flaeche.itemconfigure(hinweis, text=f"{name}  ·  {prozent} %")
+    hinweis_bis = time.time() + 2.5
+
+
+def taste(e):
+    global farbe, stufe, wechsel
+    k = e.keysym
+    if k in ("Escape", "q", "Q", "BackSpace"):
+        beenden()
+        return
+    if k == "Right":
+        wechsel = False
+        farbe = (farbe + 1) % len(FARBEN)
+    elif k == "Left":
+        wechsel = False
+        farbe = (farbe - 1) % len(FARBEN)
+    elif k in ("Up", "Prior", "plus", "KP_Add"):
+        stufe = min(stufe + 1, len(STUFEN) - 1)
+    elif k in ("Down", "Next", "minus", "KP_Subtract"):
+        stufe = max(stufe - 1, 0)
+    elif k in ("Return", "KP_Enter", "space"):
+        wechsel = not wechsel
+    else:
+        return
+    melden()
+
+
+def takt():
+    global farbton, letzter_reset
+    if wechsel:
+        farbton = (farbton + 0.0015) % 1.0     # ein Durchlauf in ca. 1,5 Minuten
+        anzeigen()
+    if hinweis_bis and time.time() > hinweis_bis:
+        flaeche.itemconfigure(hinweis, text="")
+    # Bildschirmschoner fernhalten, solange die Lampe an ist
+    if time.time() - letzter_reset > 60:
+        subprocess.run(["xset", "s", "reset"], check=False)
+        letzter_reset = time.time()
+    fenster.after(100, takt)
+
+
+def beenden():
+    try:
+        os.makedirs(os.path.dirname(SPEICHER), exist_ok=True)
+        json.dump({"farbe": farbe, "stufe": stufe, "wechsel": wechsel},
+                  open(SPEICHER, "w", encoding="utf-8"))
+    except OSError:
+        pass
+    fenster.destroy()
+
+
+fenster.bind("<Key>", taste)
+fenster.bind("<Button-1>", lambda e: taste(type("E", (), {"keysym": "Right"})))
+fenster.bind("<Button-3>", lambda e: beenden())
+fenster.focus_force()
+melden()
+takt()
+fenster.mainloop()
+LAMPEEOF
+chmod +x "$HEIM/.local/bin/lampe"
 
 # ---------------------------------------------------------------------
 # Auslastungsanzeige in der Leiste:  ⚙ CPU  ▦ RAM  ⇄ zram  ♨ Temperatur
