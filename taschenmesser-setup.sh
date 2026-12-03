@@ -1115,6 +1115,13 @@ NUR_LICHT="☀  Nur Licht, kein Radio"
 
 wecker_aktiv() { pgrep -f "sonne aufgang" >/dev/null; }
 
+meldung() {   # Hinweis anzeigen, verschwindet nach 6 Sekunden oder per Taste
+  rofi -e "$1" -theme-str "$BREIT" &
+  local p=$!
+  ( sleep 6; kill "$p" 2>/dev/null ) &
+  wait "$p" 2>/dev/null
+}
+
 waehle() {   # waehle "Frage" Eintrag …  -> gewählter Eintrag (leer bei Esc)
   printf '%s\n' "${@:2}" | rofi -dmenu -i -p "$1" -no-custom -theme-str "$BREIT"
 }
@@ -1153,7 +1160,7 @@ MENUE+=("⏰  Wecker stellen …" "🌇  Einschlafen …")
 case "$(waehle "Lichtwecker" "${MENUE[@]}")" in
   "✖  Wecker löschen")
     pkill -f "sonne aufgang"; rm -f "$STATUS"
-    rofi -e "Wecker gelöscht." -theme-str "$BREIT" ;;
+    meldung "Wecker gelöscht." ;;
 
   "⏰  Wecker stellen …")
     VOR=$(cat "$LETZTE" 2>/dev/null || echo "07:00")
@@ -1164,7 +1171,7 @@ case "$(waehle "Lichtwecker" "${MENUE[@]}")" in
     if [[ $ZEIT =~ ^([0-9]{1,2}):([0-9]{2})$ ]] && (( 10#${BASH_REMATCH[1]} < 24 && 10#${BASH_REMATCH[2]} < 60 )); then
       ZEIT=$(printf '%02d:%02d' "$((10#${BASH_REMATCH[1]}))" "$((10#${BASH_REMATCH[2]}))")
     else
-      rofi -e "$ZEIT ist keine gültige Uhrzeit. Beispiel: 7:30" -theme-str "$BREIT"; exit 1
+      meldung "$ZEIT ist keine gültige Uhrzeit. Beispiel: 7:30"; exit 1
     fi
     MIN=$(dauer_waehlen);      [ -z "$MIN" ] && exit 0
     SENDER=$(sender_waehlen);  [ -z "$SENDER" ] && exit 0
@@ -1173,9 +1180,9 @@ case "$(waehle "Lichtwecker" "${MENUE[@]}")" in
     NAME=""; [ "$SENDER" != "-" ] && NAME=${SENDER%%|*}
     echo "$ZEIT|$MIN|$NAME" > "$STATUS"
     mkdir -p "$(dirname "$LETZTE")"; echo "$ZEIT" > "$LETZTE"
-    rofi -e "Wecker gestellt: $ZEIT
+    meldung "Wecker gestellt: $ZEIT
 Sonnenaufgang beginnt um $(date -d "$ZEIT $MIN minutes ago" +%H:%M).
-Fernseher bitte anlassen!" -theme-str "$BREIT" ;;
+Fernseher bitte anlassen!" ;;
 
   "🌇  Einschlafen …")
     MIN=$(dauer_waehlen);      [ -z "$MIN" ] && exit 0
