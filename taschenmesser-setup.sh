@@ -11,6 +11,8 @@
 #
 #  Das Skript kann gefahrlos mehrfach laufen (z. B. nach einem
 #  Verbindungsabbruch): Es macht einfach dort weiter, wo es war.
+#
+#  Lizenz: MIT (siehe LICENSE)
 # =====================================================================
 set -u
 

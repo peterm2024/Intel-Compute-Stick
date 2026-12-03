@@ -115,11 +115,11 @@ gut eine Stunde. Wirkt die Tastatur danach tot: Empfänger kurz ab- und wieder a
 ### 3. Einrichtungsskript ausführen (vom PC aus)
 
 Am Stick einmal anmelden, dann geht alles Weitere bequem per SSH vom PC
-(PowerShell; `peter` durch den eigenen Benutzer ersetzen):
+(PowerShell; `benutzer` durch den eigenen Benutzernamen ersetzen):
 
 ```powershell
-scp taschenmesser-setup.sh peter@taschenmesser:
-ssh peter@taschenmesser
+scp taschenmesser-setup.sh benutzer@taschenmesser:
+ssh benutzer@taschenmesser
 ```
 ```bash
 sudo bash taschenmesser-setup.sh
@@ -214,3 +214,7 @@ df -h /
 | Signal einrichten | Beim ersten Start QR-Code mit dem Handy scannen (Signal → Einstellungen → Gekoppelte Geräte) |
 
 Updates: ab und zu einschalten und im Menü **„System aktualisieren“** wählen.
+
+## Lizenz
+
+[MIT](LICENSE) – frei verwendbar und anpassbar. Benutzung auf eigene Gefahr.
