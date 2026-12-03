@@ -275,7 +275,10 @@ mkdir -p "$HEIM/.config/openbox"
 cat > "$HEIM/.config/openbox/autostart" <<'EOF'
 xrdb -merge ~/.Xresources
 setxkbmap de
-xset s off -dpms                # Fernseher nicht schwarz schalten
+# Bildschirmschoner gegen Einbrennen: nach 10 Minuten ohne Eingabe schwarz.
+# Videos (mpv, Firefox) halten ihn automatisch auf; Signal bleibt an (kein DPMS),
+# damit der Fernseher nicht "Kein Signal" meldet. Jede Taste weckt.
+xset s blank; xset s 600 600; xset -dpms
 feh --bg-fill /usr/share/images/desktop-base/default 2>/dev/null || xsetroot -solid "#1e2430"
 tint2 &
 nm-applet &
@@ -488,7 +491,7 @@ SENDER
 
 spiele() {   # spiele "Name" "URL"  – Vollbild mit Sendername und aktuellem Titel
   pkill -f -- "--x11-name=radio" 2>/dev/null
-  mpv --x11-name=radio --no-video --force-window=yes --osd-level=1 --osd-font-size=55 \
+  mpv --x11-name=radio --no-video --force-window=yes --stop-screensaver=no --osd-level=1 --osd-font-size=55 \
       --osd-msg1="📻  $1"$'\n\n''${?metadata/by-key/icy-title:${metadata/by-key/icy-title}}' \
       "$2" >/dev/null 2>&1 &
 }

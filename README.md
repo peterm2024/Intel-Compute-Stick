@@ -189,6 +189,7 @@ df -h /
 - **Auslastungsanzeige** in der Leiste (`~/.local/bin/auslastung`, tint2-Executor)
 - **apt** wiederholt abgebrochene Downloads bis zu 5× (`/etc/apt/apt.conf.d/80-wiederholen`)
 - **LibreOffice** startet hell (`GTK_THEME=Adwaita`), der Rest ist dunkel
+- **Bildschirmschoner** gegen Einbrennen: nach 10 Minuten ohne Eingabe schwarz (`xset s 600`). Videos halten ihn auf, beim Radio springt er an – der Ton läuft weiter. Jede Taste weckt
 - **Schrift** 96 dpi / DejaVu Sans 10 – damit passen auch große Dialoge auf 1280×720
 - **WLAN** wird vom NetworkManager verwaltet (Hotspots über „WLAN einrichten“ wählbar)
 
