@@ -18,6 +18,7 @@ Startmenü – kein Desktop, keine Anmeldung.
 | Internet | Firefox ESR (auf 1 GB RAM getrimmt) |
 | Claude | claude.ai in Firefox |
 | Video abspielen | Kopierten Link (YouTube u. a.) im Vollbild abspielen – mpv + yt-dlp, ohne Browser |
+| Radio | Webradio: eigene Senderliste, Sendersuche über radio-browser.info, zeigt den laufenden Titel |
 | YouTube suchen | Trefferliste mit Vorschaubild, Kanal, Länge, Alter und Aufrufen; nach dem Video zurück zur Liste |
 | E-Mail | Claws Mail |
 | Kalender | calcurse |

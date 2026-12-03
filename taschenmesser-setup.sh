@@ -318,7 +318,7 @@ cat > "$HEIM/.config/rofi/config.rasi" <<'EOF'
 configuration { font: "DejaVu Sans 20"; show-icons: false; }
 @theme "Arc-Dark"
 window { width: 75%; }
-listview { columns: 2; lines: 10; }
+listview { columns: 2; lines: 11; }
 EOF
 
 cat > "$HEIM/.local/bin/startmenue" <<'EOF'
@@ -330,6 +330,7 @@ EINTRAEGE=(
   "🤖  Claude (im Browser)|firefox-esr https://claude.ai"
   "▶  Video abspielen (Link)|~/.local/bin/video"
   "🔎  YouTube suchen|~/.local/bin/ytsuche"
+  "📻  Radio|~/.local/bin/radio"
   "✉  E-Mail (Claws Mail)|claws-mail"
   "📅  Kalender (calcurse)|lxterminal -e calcurse"
   "📝  Schreiben (LibreOffice Writer)|env GTK_THEME=Adwaita libreoffice --writer"
@@ -464,6 +465,90 @@ while true; do
 done
 EOF
 chmod +x "$HEIM/.local/bin/video" "$HEIM/.local/bin/ytsuche"
+
+# Webradio (Senderverzeichnis radio-browser.info, Senderliste ~/.config/radiosender.txt)
+cat > "$HEIM/.local/bin/radio" <<'RADIOEOF'
+#!/bin/bash
+# Webradio: Lieblingssender abspielen oder neue Sender suchen (radio-browser.info).
+# Gefundene Sender landen automatisch in der Senderliste ~/.config/radiosender.txt
+LISTE="$HOME/.config/radiosender.txt"
+BREIT='window { width: 70%; }'
+T=$'\t'
+
+[ -s "$LISTE" ] || cat > "$LISTE" <<'SENDER'
+Deutschlandfunk|https://st01.sslstream.dlf.de/dlf/01/128/mp3/stream.mp3
+Deutschlandfunk Kultur|https://st02.sslstream.dlf.de/dlf/02/128/mp3/stream.mp3
+Bayern 3|https://dispatcher.rndfnk.com/br/br3/live/mp3/mid
+BR Klassik|https://dispatcher.rndfnk.com/br/brklassik/live/mp3/mid
+Antenne Bayern|https://stream.antenne.de/antenne
+SENDER
+
+spiele() {   # spiele "Name" "URL"  – Vollbild mit Sendername und aktuellem Titel
+  pkill -f -- "--x11-name=radio" 2>/dev/null
+  mpv --x11-name=radio --no-video --force-window=yes --osd-level=1 --osd-font-size=55 \
+      --osd-msg1="📻  $1"$'\n\n''${?metadata/by-key/icy-title:${metadata/by-key/icy-title}}' \
+      "$2" >/dev/null 2>&1 &
+}
+
+suche() {    # Sender bei radio-browser.info suchen -> "Name<TAB>Info<TAB>URL"
+  python3 -I - "$1" <<'PY'
+import json, random, sys, urllib.parse, urllib.request
+q = urllib.parse.quote(sys.argv[1])
+daten = []
+for host in random.sample(["de1", "de2", "fi1"], 3) + ["all"]:
+    try:
+        url = (f"https://{host}.api.radio-browser.info/json/stations/search?name={q}"
+               "&limit=30&hidebroken=true&order=clickcount&reverse=true")
+        req = urllib.request.Request(url, headers={"User-Agent": "taschenmesser/1.0"})
+        daten = json.load(urllib.request.urlopen(req, timeout=8))
+        break
+    except Exception:
+        continue
+for s in daten:
+    name = " ".join(s.get("name", "").replace("|", "/").split())
+    teile = [s.get("countrycode", ""), s.get("codec", "")]
+    if s.get("bitrate"):
+        teile.append(f'{s["bitrate"]} kbit/s')
+    if name and s.get("url_resolved"):
+        print(f'{name}\t{"  ·  ".join(t for t in teile if t)}\t{s["url_resolved"]}')
+PY
+}
+
+while true; do
+  mapfile -t SENDER < <(grep -v '^[[:space:]]*$' "$LISTE")
+  MENUE=()
+  pgrep -f -- "--x11-name=radio" >/dev/null && MENUE+=("⏹  Radio aus")
+  for s in "${SENDER[@]}"; do MENUE+=("📻  ${s%%|*}"); done
+  MENUE+=("🔎  Sender suchen …" "✎  Senderliste bearbeiten")
+
+  WAHL=$(printf '%s\n' "${MENUE[@]}" | rofi -dmenu -i -p "Radio" -no-custom -theme-str "$BREIT")
+  case "$WAHL" in
+    "")                exit 0 ;;
+    "⏹  Radio aus")    pkill -f -- "--x11-name=radio"; continue ;;
+    "✎  Senderliste bearbeiten") mousepad "$LISTE" & exit 0 ;;
+    "🔎  Sender suchen …")
+      SUCHE=$(printf '' | rofi -dmenu -p "Sender suchen" -l 0 -theme-str "$BREIT")
+      [ -z "$SUCHE" ] && continue
+      rofi -e "Suche: $SUCHE …" -theme-str "$BREIT" & HINWEIS=$!
+      mapfile -t TREFFER < <(suche "$SUCHE")
+      kill "$HINWEIS" 2>/dev/null; wait "$HINWEIS" 2>/dev/null
+      if [ ${#TREFFER[@]} -eq 0 ]; then
+        rofi -e "Kein Sender gefunden – oder keine Internetverbindung." -theme-str "$BREIT"; continue
+      fi
+      NR=$(for t in "${TREFFER[@]}"; do IFS=$T read -r n i _ <<< "$t"; printf '%s   (%s)\n' "$n" "$i"; done \
+           | rofi -dmenu -i -p "Sender" -format i -no-custom -theme-str "$BREIT")
+      [ -z "$NR" ] && continue
+      IFS=$T read -r NAME _ URL <<< "${TREFFER[$NR]}"
+      grep -qF "|$URL" "$LISTE" || echo "$NAME|$URL" >> "$LISTE"
+      spiele "$NAME" "$URL"; exit 0 ;;
+    *)
+      for s in "${SENDER[@]}"; do
+        [ "📻  ${s%%|*}" = "$WAHL" ] && { spiele "${s%%|*}" "${s#*|}"; exit 0; }
+      done ;;
+  esac
+done
+RADIOEOF
+chmod +x "$HEIM/.local/bin/radio"
 
 # ---------------------------------------------------------------------
 # Auslastungsanzeige in der Leiste:  ⚙ CPU  ▦ RAM  ⇄ zram  ♨ Temperatur
