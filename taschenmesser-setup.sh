@@ -1213,7 +1213,7 @@ chmod +x "$HEIM/.local/bin/sonne" "$HEIM/.local/bin/lichtwecker"
 cat > "$HEIM/.local/bin/kamera" <<'KAMERAEOF'
 #!/bin/bash
 # Kamera: Livebild mit guvcview, Fotos/Videos auf die SD-Karte (sonst in den Home-Ordner).
-# Im Livebild: I = Foto, V = Video starten/stoppen.
+# Im Livebild: I = Foto, V = Video starten/stoppen. Mit Ton, wenn ein Mikrofon da ist.
 FOTOS="$HOME/SD/Fotos"; VIDEOS="$HOME/SD/Videos"
 ls "$HOME/SD" >/dev/null 2>&1                           # SD-Karte einbinden lassen
 if ! findmnt -n -t vfat,exfat,ext4 "$HOME/SD" >/dev/null 2>&1; then
@@ -1222,9 +1222,14 @@ if ! findmnt -n -t vfat,exfat,ext4 "$HOME/SD" >/dev/null 2>&1; then
   ( sleep 4; kill $! 2>/dev/null ) &
 fi
 mkdir -p "$FOTOS" "$VIDEOS"
+# Ton nur aufnehmen, wenn ein Mikrofon da ist (z. B. in der Webcam)
+TON=(-a none)
+if wpctl inspect @DEFAULT_AUDIO_SOURCE@ 2>/dev/null | grep -q 'media.class = "Audio/Source"'; then
+  TON=(-a pulse -o mp3)
+fi
 "$HOME/.local/bin/kamera-anzeige" "$FOTOS" "$VIDEOS" &
 ANZEIGE=$!
-guvcview -x 640x480 --image="$FOTOS/foto.jpg" --video="$VIDEOS/video.mkv"
+guvcview -x 640x480 "${TON[@]}" --image="$FOTOS/foto.jpg" --video="$VIDEOS/video.mkv"
 kill "$ANZEIGE" 2>/dev/null
 KAMERAEOF
 cat > "$HEIM/.local/bin/kamera-anzeige" <<'ANZEIGEEOF'
