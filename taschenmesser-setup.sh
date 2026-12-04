@@ -363,7 +363,7 @@ EINTRAEGE=(
   "📶  WLAN einrichten|lxterminal -e nmtui"
   "🔵  Bluetooth|lxterminal -e bluetoothctl"
   "🔊  Lautstärke|pavucontrol"
-  "⬆  System aktualisieren|lxterminal -e bash -c 'sudo apt update && sudo apt full-upgrade -y; sudo apt clean; sudo yt-dlp -U; sudo deno upgrade; read -p \"Fertig – Enter drücken\"'"
+  "⬆  System aktualisieren|lxterminal -e bash -c 'sudo /usr/local/sbin/taschenmesser-update; read -p \"Fertig – Enter drücken\"'"
   "🔁  Neu starten|systemctl reboot"
   "⏻  Ausschalten|systemctl poweroff"
 )
@@ -1412,6 +1412,28 @@ if [ -f "$NETZ" ] && grep -qE '^[[:space:]]*wpa-ssid' "$NETZ"; then
       | tee -a /root/taschenmesser-fehlend.txt
   fi
 fi
+
+# ---------------------------------------------------------------------
+# Updates ohne Passwort: nur dieses eine, root-eigene Skript darf per sudo
+# ohne Passwort laufen (Menü "System aktualisieren").
+# ---------------------------------------------------------------------
+cat > /usr/local/sbin/taschenmesser-update <<'UPDATEEOF'
+#!/bin/sh
+# Taschenmesser: System aktualisieren (darf ohne Passwort per sudo laufen)
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade
+apt-get -y autoremove
+apt-get clean
+[ -x /usr/local/bin/yt-dlp ] && /usr/local/bin/yt-dlp -U
+[ -x /usr/local/bin/deno ] && /usr/local/bin/deno upgrade
+exit 0
+UPDATEEOF
+chown root:root /usr/local/sbin/taschenmesser-update
+chmod 755 /usr/local/sbin/taschenmesser-update
+echo "$BENUTZER ALL=(root) NOPASSWD: /usr/local/sbin/taschenmesser-update" > /etc/sudoers.d/taschenmesser-update
+chmod 440 /etc/sudoers.d/taschenmesser-update
+visudo -cf /etc/sudoers.d/taschenmesser-update >/dev/null || rm -f /etc/sudoers.d/taschenmesser-update
 
 # ---------------------------------------------------------------------
 # Aufräumen

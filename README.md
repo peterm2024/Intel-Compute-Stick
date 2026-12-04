@@ -207,6 +207,7 @@ Die Karte wird beim ersten Zugriff eingebunden; ohne Karte startet der Stick nor
   Das Starten eines Videos dauert ein paar Sekunden (yt-dlp löst die YouTube-Schutzmechanismen mit Deno),
   dafür braucht das Abspielen viel weniger RAM als YouTube im Browser.
 - **Auslastungsanzeige** in der Leiste (`~/.local/bin/auslastung`, tint2-Executor)
+- **Updates ohne Passwort:** „System aktualisieren“ ruft `/usr/local/sbin/taschenmesser-update` auf, das als einziges Programm per sudo ohne Passwort laufen darf (`/etc/sudoers.d/taschenmesser-update`)
 - **apt** wiederholt abgebrochene Downloads bis zu 5× (`/etc/apt/apt.conf.d/80-wiederholen`)
 - **LibreOffice** startet hell (`GTK_THEME=Adwaita`), der Rest ist dunkel
 - **Bildschirmschoner** gegen Einbrennen: nach 10 Minuten ohne Eingabe wandern Uhrzeit, Datum und – falls das Radio läuft – Sender und Titel langsam über den schwarzen Bildschirm (`~/.local/bin/schoner`, gestartet von `xss-lock`). Nachts (22–7 Uhr) und bei gestelltem Lichtwecker stark gedimmt. Videos halten ihn auf, beim Radio springt er an – der Ton läuft weiter. Jede Taste weckt
