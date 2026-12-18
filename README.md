@@ -9,7 +9,7 @@ Startmenü – kein Desktop, keine Anmeldung.
 |---|---|
 | **Hardware** | Atom Z3735F (Bay Trail), 1 GB RAM, 8 GB eMMC, microSD, 1× USB 2.0, WLAN RTL8723BS |
 | **System** | Debian 13 „trixie“ (amd64), Openbox, rofi-Startmenü |
-| **Bedienung** | Tastatur, z. B. Logitech K400+ (Maus optional) |
+| **Bedienung** | Tastatur, z. B. Logitech K400+ (Maus optional) – oder das iPhone mit der App Bluetouch als Tastatur, Touchpad und Fernbedienung ([Layout](#iphone-als-fernbedienung-bluetouch)) |
 
 ## Programme im Startmenü (Taste **F1**)
 
